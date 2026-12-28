@@ -1,0 +1,11 @@
+*.db*
+*.keystore
+*.jks
+*.p12
+*.pass
+*.idsig
+*.apk
+.env
+bin/
+obj/
+local.properties

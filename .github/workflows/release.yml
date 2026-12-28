@@ -1,0 +1,21 @@
+name: Android release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish verified Android package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          gh api "repos/$GH_REPO/contents/Tempo.apk?ref=$GITHUB_REF_NAME" -H 'Accept: application/vnd.github.raw+json' > Tempo.apk
+          gh api "repos/$GH_REPO/contents/android.json?ref=$GITHUB_REF_NAME" -H 'Accept: application/vnd.github.raw+json' > android.json
+          test "v$(jq -r .version android.json)" = "$GITHUB_REF_NAME"
+          test "$(sha256sum Tempo.apk | cut -d' ' -f1)" = "$(jq -r .sha256 android.json)"
+          gh release create "$GITHUB_REF_NAME" Tempo.apk --verify-tag --title "Tempo $GITHUB_REF_NAME" --notes "$(jq -r .notes android.json)"
