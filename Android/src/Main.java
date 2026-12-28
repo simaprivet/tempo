@@ -22,6 +22,7 @@ public class Main extends Activity {
     ArrayList<Task> tasks;
     int tab,mode=2,ink,mut,accent,pane,base,on,clay;
     boolean light;
+    long lastMinute;
     String filter="",scope="Все",today;
     LocalDate day=LocalDate.now();
     LinearLayout page;
@@ -99,13 +100,17 @@ public class Main extends Activity {
     String duration(long ms){long s=ms/1000;return String.format(Locale.US,"%02d:%02d:%02d",s/3600,s/60%60,s%60);}
     final Runnable tick=new Runnable(){public void run(){
         if(timer!=null&&active!=null)timer.setText(timerText());
-        if(!LocalDate.now().toString().equals(today))render(0,true);
+        long minute=System.currentTimeMillis()/60000;
+        if(!moving&&minute!=lastMinute){
+            lastMinute=minute;
+            if(!LocalDate.now().toString().equals(today)||tab==0||tab==1)render(0,true);
+        }
         loop.postDelayed(this,1000);
     }};
     protected void onCreate(Bundle b){
         super.onCreate(b);prefs=getSharedPreferences("prefs",0);db=new Store(this);tasks=db.load();update=new Update(this);
         if(b!=null){tab=b.getInt("tab");day=LocalDate.parse(b.getString("day"));mode=b.getInt("mode");}
-        render(0,false);loop.post(tick);
+        lastMinute=System.currentTimeMillis()/60000;render(0,false);loop.post(tick);
         if(b==null&&prefs.getBoolean("autocheck",true)&&System.currentTimeMillis()-prefs.getLong("checked",0)>21600000)update.check(false);
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0&&!prefs.contains("asked")){
             prefs.edit().putBoolean("asked",true).apply();requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},7);
@@ -267,7 +272,8 @@ public class Main extends Activity {
                             int to=tasks.indexOf(other.getTag());tasks.remove(t);tasks.add(to,t);break;
                         }
                     }
-                    changed();
+                    if(e.getActionMasked()==MotionEvent.ACTION_UP)loop.post(this::changed);
+                    else {r.setTranslationY(0);r.setElevation(0);r.setBackground(null);}
                 }return true;
             });
         }

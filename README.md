@@ -2,7 +2,7 @@
 
 Локальный планировщик задач и расписания для Android и Windows.
 
-**[Скачать Tempo v0.3.0 для Android](https://raw.githubusercontent.com/simaprivet/tempo/v0.3.0/Tempo.apk)** · [Снимок экрана](Android/preview.png)
+**[Скачать Tempo v0.3.1 для Android](https://raw.githubusercontent.com/simaprivet/tempo/v0.3.1/Tempo.apk)** · [Снимок экрана](Android/preview.png)
 
 ### Android 10 и новее
 
