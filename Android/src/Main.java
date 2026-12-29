@@ -291,10 +291,10 @@ public class Main extends Activity {
         ImageView avatar=new ImageView(this);
         avatar.setImageDrawable(new Glyph("M12 3 A4 4 0 1 1 11.99 3 M4 21 Q4 14 12 14 Q20 14 20 21",accent));
         avatar.setBackground(bg(pane,25));pad(avatar,10,10);avatar.setContentDescription("Профиль");
-        head.addView(avatar,dp(46),dp(46));gap(head,10);hit(avatar,this::profile);
         TextView title=text("Сегодня",32,ink,true);title.setMaxLines(1);title.setAutoSizeTextTypeUniformWithConfiguration(21,32,1,android.util.TypedValue.COMPLEX_UNIT_SP);fill(head,title);
         TextView progress=text(current.isEmpty()?"Tempo":count+" из "+current.size()+(count==current.size()?" ✓":""),14,accent,true);
         progress.setBackground(bg(pane,20));pad(progress,14,9);head.addView(progress);
+        gap(head,10);head.addView(avatar,dp(46),dp(46));hit(avatar,this::profile);
         page.addView(head);space(page,4);page.addView(text(fmt(day,"EEEE, d MMMM"),15,ink,false));space(page,22);
         if(update.available()){page.addView(button("Обновить Tempo  ↑",true,()->update.offer()));space(page,14);}
         for(Task t:list)if(t.start>0){active=t;break;}
