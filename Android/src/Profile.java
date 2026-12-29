@@ -83,13 +83,14 @@ final class Profile {
             try{
                 Bitmap image=ImageDecoder.decodeBitmap(ImageDecoder.createSource(a.getContentResolver(),uri),(decoder,info,src)->{
                     int w=info.getSize().getWidth(),h=info.getSize().getHeight();
-                    float scale=Math.min(1f,768f/Math.max(w,h));
+                    float scale=Math.min(1f,1536f/Math.max(w,h));
                     decoder.setTargetSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
                     decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
                 });
-                int side=Math.min(image.getWidth(),image.getHeight());
-                Bitmap crop=Bitmap.createBitmap(image,(image.getWidth()-side)/2,(image.getHeight()-side)/2,side,side);
-                a.runOnUiThread(()->{if(a.onPhoto==target&&!a.isDestroyed())target.accept(crop);});
+                a.runOnUiThread(()->{
+                    if(a.onPhoto==target&&!a.isFinishing()&&!a.isDestroyed())
+                        PhotoCrop.show(a,image,result->{if(a.onPhoto==target)target.accept(result);});
+                });
             }catch(Exception e){a.runOnUiThread(()->a.toast("Не удалось открыть фото"));}
         }).start();
     }
@@ -119,27 +120,43 @@ final class Profile {
         });
         TextView remove=a.button("Убрать фото",false,()->a.onPhoto.accept(null));
         actions.addView(pick);actions.addView(remove);a.fill(row,actions);s.add(row);
+        EditText field=Sheet.input(a,"Ваше имя");field.setSingleLine(true);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(48)});
+        final String original=name(a);
+        field.setText(original);
+        TextView save=a.button("Сохранить",true,()->{
+            if(!store(a,draft[0]))return;
+            a.prefs.edit().putString("profileName",field.getText().toString().trim()).apply();
+            s.dialog.dismiss();a.render(0,true);
+        });
+        TextView hint=a.text("Изменения не сохранены",13,a.mut,false);
+        hint.setGravity(Gravity.CENTER);
+        Runnable refresh=()->{
+            boolean dirty=draft[0]!=a.avatarPhoto||!original.equals(field.getText().toString().trim());
+            save.setEnabled(dirty);
+            save.setTextColor(dirty?a.on:(a.light?0xff696762:0xffbbb8b2));
+            save.setBackground(a.bg(dirty?a.accent:(a.light?0xffe6e3dd:0xff443f3b),15));
+            hint.setVisibility(dirty?View.VISIBLE:View.GONE);
+        };
+        field.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence v,int start,int count,int after){}
+            public void onTextChanged(CharSequence v,int start,int before,int count){}
+            public void afterTextChanged(android.text.Editable v){refresh.run();}
+        });
         a.onPhoto=image->{
-            draft[0]=image;icon(a,photo,image);
+            draft[0]=image;icon(a,photo,image);refresh.run();
             remove.setVisibility(image==null?View.GONE:View.VISIBLE);
             remove.setBackground(null);remove.setTextColor(a.clay);
             pick.setText(image==null?"Выбрать фото":"Изменить фото");
         };
         a.onPhoto.accept(draft[0]);s.dialog.setOnDismissListener(d->a.onPhoto=null);
         s.explain("Имя на этом устройстве");
-        EditText field=Sheet.input(a,"Ваше имя");field.setSingleLine(true);
-        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(48)});
-        field.setText(name(a));s.add(field);
+        s.add(field);s.add(save);s.body.addView(hint);a.space(s.body,12);
         streaks(a,s.body);a.space(s.body,8);
         s.explain("Серии считаются с версии 0.5.0. Для огонька достаточно завершить одно дело за день.");
         LinearLayout periods=a.box(true),report=a.box(false);
         s.add(periods);s.body.addView(report);
         show(a,periods,report,7);
-        s.done("Сохранить",()->{
-            if(!store(a,draft[0]))return;
-            a.prefs.edit().putString("profileName",field.getText().toString().trim()).apply();
-            s.dialog.dismiss();a.render(0,true);
-        });
         s.show();
     }
 

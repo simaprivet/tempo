@@ -450,11 +450,18 @@ public class Main extends Activity {
             }
         };
         h.setHorizontalScrollBarEnabled(false);
+        h.setHorizontalFadingEdgeEnabled(true);
+        h.setFadingEdgeLength(dp(38));
+        h.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout row=box(true);
         for(int i=0;i<labels.length;i++){
             int n=i;TextView v=button(labels[i],i==selected,()->click.accept(n));
             if(i!=selected)v.setBackground(bg(pane,16));row.addView(v);if(i+1<labels.length)gap(row,6);
-            if(n==selected)h.post(()->h.scrollTo(Math.max(0,v.getLeft()-dp(6)),0));
+            if(n==selected)h.post(()->{
+                int margin=dp(38);
+                int x=v.getRight()<=h.getWidth()-margin?0:v.getLeft()-margin;
+                h.scrollTo(Math.max(0,x),0);
+            });
         }
         h.addView(row);host.addView(h);
         View track=new View(this){
@@ -488,17 +495,7 @@ public class Main extends Activity {
             }
         };
         host.addView(track,MATCH_PARENT,dp(18));
-        Runnable refresh=()->{
-            track.invalidate();
-            for(int i=0;i<row.getChildCount();i+=2){
-                View v=row.getChildAt(i);
-                int clipped=Math.max(h.getScrollX()-v.getLeft(),v.getRight()-h.getScrollX()-h.getWidth());
-                v.setAlpha(Math.max(0,1-Math.max(0,clipped)/(float)dp(12)));
-                v.setVisibility(v.getAlpha()==0?View.INVISIBLE:View.VISIBLE);
-            }
-        };
-        h.setOnScrollChangeListener((v,x,y,oldX,oldY)->refresh.run());
-        h.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->refresh.run());
+        h.setOnScrollChangeListener((v,x,y,oldX,oldY)->track.invalidate());
         space(host,6);
     }
     void calendar(){
