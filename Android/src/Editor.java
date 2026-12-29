@@ -67,13 +67,9 @@ final class Editor {
     }
     Choice spinner(String[] options,String value){return new Choice(options,value);}
     void show(){
-        Window window=dialog.getWindow();
-        window.setStatusBarColor(a.base);
-        window.setNavigationBarColor(a.base);
-        window.getDecorView().setSystemUiVisibility(a.light?
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);
+        a.edgeToEdge(dialog.getWindow());
         LinearLayout shell=a.box(false);shell.setBackgroundColor(a.base);
-        shell.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(0,i.getSystemWindowInsetTop(),0,i.getSystemWindowInsetBottom());return i;});
+        shell.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         LinearLayout bar=a.box(true);a.pad(bar,10,9);
         bar.addView(a.button("Отмена",false,dialog::dismiss));
         TextView heading=a.text(old==null?"Новое дело":"Детали",17,a.ink,true);heading.setGravity(Gravity.CENTER);a.fill(bar,heading);

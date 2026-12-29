@@ -116,7 +116,7 @@ public class Main extends Activity {
         }
     }
     protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("mode",mode);b.putString("day",day.toString());}
-    protected void onDestroy(){loop.removeCallbacksAndMessages(null);db.close();super.onDestroy();}
+    protected void onDestroy(){if(slide!=null)slide.end();if(tracker!=null){tracker.recycle();tracker=null;}loop.removeCallbacksAndMessages(null);db.close();super.onDestroy();}
     protected void onResume(){super.onResume();if(update!=null)update.resume();}
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
@@ -129,6 +129,7 @@ public class Main extends Activity {
     final View[] chips=new View[4];
     boolean scrolling,swiping,settling;
     float downX,downY;
+    boolean blockedTap;
     int dest,sign;
     ScrollView incoming;
     android.animation.ValueAnimator slide;
@@ -171,8 +172,13 @@ public class Main extends Activity {
         settling=true;swiping=false;
         slide=android.animation.ValueAnimator.ofFloat(at,commit?1:0);
         float remaining=commit?1-at:at;
-        slide.setDuration((int)Math.max(105,Math.min(245,245*remaining-speed/dp(55))));
-        slide.setInterpolator(new android.view.animation.PathInterpolator(.2f,.72f,.23f,1));
+        float duration=Math.min(340,135+220*remaining);
+        float velocity=speed/Math.max(1,viewport.getWidth());
+        if(velocity>0)duration=Math.max(145,Math.min(duration,2200*remaining/velocity));
+        float slope=velocity*duration/(1000*Math.max(.01f,remaining));
+        slide.setDuration((long)duration);
+        slide.setInterpolator(new android.view.animation.PathInterpolator(.27f,
+            Math.min(.76f,.27f*slope),.36f,1));
         slide.addUpdateListener(v->place((float)v.getAnimatedValue()));
         slide.addListener(new android.animation.AnimatorListenerAdapter(){
             public void onAnimationEnd(android.animation.Animator ignored){
@@ -198,23 +204,31 @@ public class Main extends Activity {
         }
     }
     public boolean dispatchTouchEvent(MotionEvent e){
-        if(settling)return true;
         int action=e.getActionMasked();
         float x=e.getX(),y=e.getY();
         if(action==MotionEvent.ACTION_DOWN){
+            if(swiping)settle(false,Math.abs(scroll.getTranslationX())/Math.max(1,viewport.getWidth()),0);
+            boolean onNav=y>=viewport.getBottom();
+            if(settling&&onNav)slide.end();
+            blockedTap=settling;
             downX=x;downY=y;scrolling=x<dp(24)||x>root.getWidth()-dp(24)||y>viewport.getBottom()+dp(8);
             if(tracker!=null)tracker.recycle();
             tracker=VelocityTracker.obtain();
         }
-        if(tracker!=null)tracker.addMovement(e);
+        // A gesture belongs to this pager only if it received its DOWN.
+        if(tracker==null)return super.dispatchTouchEvent(e);
+        tracker.addMovement(e);
+        if(e.getPointerCount()>1)scrolling=true;
         float dx=x-downX,dy=y-downY;
         if(action==2&&!swiping&&!moving&&!scrolling){
             if(Math.abs(dy)>dp(10)&&Math.abs(dy)>Math.abs(dx))scrolling=true;
             else if(Math.abs(dx)>dp(12)&&Math.abs(dx)>Math.abs(dy)*1.5){
+                if(settling)slide.end();
                 int n=tab+(dx<0?1:-1);
                 if(n>=0&&n<4){
                     MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(3);super.dispatchTouchEvent(cancel);cancel.recycle();
                     swiping=true;prepare(n);
+                    downX+=Math.copySign(dp(10),dx);dx=x-downX;
                 }else scrolling=true;
             }
         }
@@ -225,11 +239,28 @@ public class Main extends Activity {
                 tracker.computeCurrentVelocity(1000);
                 float speed=-sign*tracker.getXVelocity();
                 boolean commit=action==1&&(speed>dp(650)&&f>.065f||f>.34f&&speed>-dp(550));
-                settle(commit,f,Math.abs(speed));tracker.recycle();tracker=null;
+                settle(commit,f,Math.max(0,commit?speed:-speed));tracker.recycle();tracker=null;
             }
             return true;
         }
-        return super.dispatchTouchEvent(e);
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+            tracker.recycle();tracker=null;
+        }
+        return blockedTap||super.dispatchTouchEvent(e);
+    }
+    void edgeToEdge(Window w){
+        w.setStatusBarColor(Color.TRANSPARENT);
+        w.setNavigationBarColor(Color.TRANSPARENT);
+        w.setNavigationBarDividerColor(Color.TRANSPARENT);
+        w.setStatusBarContrastEnforced(false);
+        w.setNavigationBarContrastEnforced(false);
+        WindowManager.LayoutParams params=w.getAttributes();
+        params.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        w.setAttributes(params);
+        if(Build.VERSION.SDK_INT>=30)w.setDecorFitsSystemWindows(false);
+        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|
+            (light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));
     }
     void render(int direction,boolean keep){
         if(settling||swiping)return;
@@ -238,9 +269,9 @@ public class Main extends Activity {
         palette();today=LocalDate.now().toString();active=null;timer=null;
         if(tab==0)day=LocalDate.now();
         root=new FrameLayout(this);root.addView(new Wall(this,light),MATCH_PARENT,MATCH_PARENT);
-        root.setSystemUiVisibility(light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);
+        edgeToEdge(getWindow());
         LinearLayout body=box(false);body.setGravity(Gravity.CENTER_HORIZONTAL);
-        body.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(0,i.getSystemWindowInsetTop(),0,i.getSystemWindowInsetBottom());return i;});
+        body.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         root.addView(body,MATCH_PARENT,MATCH_PARENT);
         int width=Math.min(getResources().getDisplayMetrics().widthPixels,dp(700));
         viewport=new FrameLayout(this);
