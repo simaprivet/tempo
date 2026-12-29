@@ -41,8 +41,7 @@ public class Main extends Activity {
     String fmt(LocalDate d,String pattern){String s=d.format(DateTimeFormatter.ofPattern(pattern,RU));return Character.toUpperCase(s.charAt(0))+s.substring(1);}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
     void ask(String title,String message,Runnable action){
-        new AlertDialog.Builder(this,light?5:4).setTitle(title).setMessage(message).setNegativeButton("Отмена",null)
-            .setPositiveButton("Продолжить",(d,w)->action.run()).show();
+        Sheet s=new Sheet(this,title);s.explain(message);s.done("Продолжить",()->{s.dialog.dismiss();action.run();});s.show();
     }
     void palette(){
         light=prefs.getBoolean("light",false);
@@ -101,7 +100,7 @@ public class Main extends Activity {
     final Runnable tick=new Runnable(){public void run(){
         if(timer!=null&&active!=null)timer.setText(timerText());
         long minute=System.currentTimeMillis()/60000;
-        if(!moving&&minute!=lastMinute){
+        if(!moving&&!swiping&&!settling&&minute!=lastMinute){
             lastMinute=minute;
             if(!LocalDate.now().toString().equals(today)||tab==0||tab==1)render(0,true);
         }
@@ -124,36 +123,117 @@ public class Main extends Activity {
         if(request==31&&result==RESULT_OK&&editor!=null&&data!=null)editor.attached(data.getData());
     }
     public void onBackPressed(){if(tab!=0)go(0);else super.onBackPressed();}
-    void go(int n){
-        int old=tab;tab=n;filter="";
-        if(n==0||n==1)day=LocalDate.now();
-        render(Integer.compare(n,old),false);
-    }
+    final int[] offsets=new int[4];
+    LocalDate calendarDay=LocalDate.now();
+    FrameLayout viewport;
+    final View[] chips=new View[4];
+    boolean scrolling,swiping,settling;
     float downX,downY;
-    boolean scrolling,swiping;
+    int dest,sign;
+    ScrollView incoming;
+    android.animation.ValueAnimator slide;
+    VelocityTracker tracker;
+    void go(int n){
+        if(settling||swiping)return;
+        if(n==tab){scroll.smoothScrollTo(0,0);return;}
+        prepare(n);settle(true,0,0);
+    }
+    ScrollView buildPage(){
+        scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
+        page=box(false);pad(page,16,16);scroll.addView(page,new ScrollView.LayoutParams(MATCH_PARENT,WRAP_CONTENT));
+        if(tab==0)agenda();if(tab==1)calendar();if(tab==2)plans();if(tab==3)settings();
+        return scroll;
+    }
+    void prepare(int n){
+        dest=n;sign=Integer.compare(n,tab);
+        int original=tab;LocalDate originalDay=day;String originalFilter=filter;
+        ScrollView outgoing=scroll;LinearLayout oldPage=page;
+        offsets[tab]=scroll.getScrollY();
+        if(tab==1)calendarDay=day;
+        tab=dest;day=dest==1?calendarDay:LocalDate.now();if(dest!=2)filter="";
+        incoming=buildPage();
+        tab=original;day=originalDay;filter=originalFilter;page=oldPage;scroll=outgoing;
+        viewport.addView(incoming,MATCH_PARENT,MATCH_PARENT);
+        ScrollView next=incoming;
+        next.post(()->next.scrollTo(0,offsets[n]));
+        place(0);
+    }
+    void place(float fraction){
+        float width=viewport.getWidth();
+        scroll.setTranslationX(-sign*width*fraction);
+        incoming.setTranslationX(sign*width*(1-fraction));
+        chips[tab].setAlpha(1-.35f*fraction);
+        chips[dest].setScaleX(1+.045f*fraction);chips[dest].setScaleY(1+.045f*fraction);
+        chips[dest].setBackground(bg(withAlpha(light?0x20516743:0x26c7d6b3,fraction),22));
+    }
+    int withAlpha(int color,float f){return (color&0xffffff)|(Math.round(Color.alpha(color)*f)<<24);}
+    void settle(boolean commit,float at,float speed){
+        settling=true;swiping=false;
+        slide=android.animation.ValueAnimator.ofFloat(at,commit?1:0);
+        float remaining=commit?1-at:at;
+        slide.setDuration((int)Math.max(105,Math.min(245,245*remaining-speed/dp(55))));
+        slide.setInterpolator(new android.view.animation.PathInterpolator(.2f,.72f,.23f,1));
+        slide.addUpdateListener(v->place((float)v.getAnimatedValue()));
+        slide.addListener(new android.animation.AnimatorListenerAdapter(){
+            public void onAnimationEnd(android.animation.Animator ignored){
+                settling=false;slide=null;
+                if(commit){
+                    tab=dest;day=tab==1?calendarDay:LocalDate.now();if(tab!=2)filter="";
+                    viewport.removeView(scroll);scroll=incoming;page=(LinearLayout)scroll.getChildAt(0);
+                    refreshNav();
+                }else{viewport.removeView(incoming);refreshNav();}
+                incoming=null;
+            }
+        });
+        slide.start();
+    }
+    void refreshNav(){
+        for(int i=0;i<4;i++){
+            LinearLayout chip=(LinearLayout)chips[i];boolean chosen=i==tab;
+            chip.setAlpha(1);chip.setScaleX(1);chip.setScaleY(1);
+            chip.setBackground(chosen?bg(light?0x20516743:0x26c7d6b3,22):null);
+            chip.setSelected(chosen);
+            ((TextView)chip.getChildAt(2)).setTextColor(chosen?accent:mut);
+            ((ImageView)chip.getChildAt(0)).setColorFilter(chosen?accent:mut);
+        }
+    }
     public boolean dispatchTouchEvent(MotionEvent e){
-        float x=e.getX(),y=e.getY(),dx=x-downX,dy=y-downY;
-        if(e.getActionMasked()==0){
-            downX=x;downY=y;scrolling=false;swiping=false;
-            if(x<dp(28)||x>root.getWidth()-dp(28))scrolling=true;
-        }else if(e.getActionMasked()==2&&tab<2&&!scrolling&&!moving){
-            if(Math.abs(dy)>dp(12)&&!swiping)scrolling=true;
-            if(!scrolling&&Math.abs(dx)>dp(22)&&Math.abs(dx)>2*Math.abs(dy)&&(tab==0?dx>0:dx<0)){
-                if(!swiping){
-                    MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(3);super.dispatchTouchEvent(cancel);cancel.recycle();swiping=true;
-                }
-                scroll.setTranslationX(dx*.45f);scroll.setAlpha(Math.max(.45f,1-Math.abs(dx)/root.getWidth()));return true;
+        if(settling)return true;
+        int action=e.getActionMasked();
+        float x=e.getX(),y=e.getY();
+        if(action==MotionEvent.ACTION_DOWN){
+            downX=x;downY=y;scrolling=x<dp(24)||x>root.getWidth()-dp(24)||y>viewport.getBottom()+dp(8);
+            if(tracker!=null)tracker.recycle();
+            tracker=VelocityTracker.obtain();
+        }
+        if(tracker!=null)tracker.addMovement(e);
+        float dx=x-downX,dy=y-downY;
+        if(action==2&&!swiping&&!moving&&!scrolling){
+            if(Math.abs(dy)>dp(10)&&Math.abs(dy)>Math.abs(dx))scrolling=true;
+            else if(Math.abs(dx)>dp(12)&&Math.abs(dx)>Math.abs(dy)*1.5){
+                int n=tab+(dx<0?1:-1);
+                if(n>=0&&n<4){
+                    MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(3);super.dispatchTouchEvent(cancel);cancel.recycle();
+                    swiping=true;prepare(n);
+                }else scrolling=true;
             }
         }
-        if(swiping&&(e.getActionMasked()==1||e.getActionMasked()==3)){
-            swiping=false;
-            if(e.getActionMasked()==1&&Math.abs(dx)>dp(72))go(1-tab);
-            else scroll.animate().translationX(0).alpha(1).setDuration(180).start();
+        if(swiping){
+            float f=Math.max(0,Math.min(1,-sign*dx/Math.max(1,viewport.getWidth())));
+            place(f);
+            if(action==1||action==3||action==5){
+                tracker.computeCurrentVelocity(1000);
+                float speed=-sign*tracker.getXVelocity();
+                boolean commit=action==1&&(speed>dp(650)&&f>.065f||f>.34f&&speed>-dp(550));
+                settle(commit,f,Math.abs(speed));tracker.recycle();tracker=null;
+            }
             return true;
         }
         return super.dispatchTouchEvent(e);
     }
     void render(int direction,boolean keep){
+        if(settling||swiping)return;
+        if(tab==1)calendarDay=day;
         int offset=keep&&scroll!=null?scroll.getScrollY():0;
         palette();today=LocalDate.now().toString();active=null;timer=null;
         if(tab==0)day=LocalDate.now();
@@ -162,35 +242,39 @@ public class Main extends Activity {
         LinearLayout body=box(false);body.setGravity(Gravity.CENTER_HORIZONTAL);
         body.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(0,i.getSystemWindowInsetTop(),0,i.getSystemWindowInsetBottom());return i;});
         root.addView(body,MATCH_PARENT,MATCH_PARENT);
-        scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
-        page=box(false);pad(page,16,16);scroll.addView(page,new ScrollView.LayoutParams(MATCH_PARENT,WRAP_CONTENT));
         int width=Math.min(getResources().getDisplayMetrics().widthPixels,dp(700));
-        body.addView(scroll,new LinearLayout.LayoutParams(width,0,1));
-        if(tab==0)agenda();if(tab==1)calendar();if(tab==2)plans();if(tab==3)settings();
+        viewport=new FrameLayout(this);
+        body.addView(viewport,new LinearLayout.LayoutParams(width,0,1));
+        viewport.addView(buildPage(),MATCH_PARENT,MATCH_PARENT);
         LinearLayout nav=box(true);nav.setBackground(bg(pane,34));pad(nav,6,6);
         for(int i=0;i<5;i++){
             int n=i<2?i:i-1;
             if(i==2){TextView plus=button("＋",true,()->edit(null));plus.setTextSize(25);plus.setBackground(bg(accent,28));pad(plus,0,0);
-                plus.setContentDescription("Добавить");nav.addView(plus,dp(50),dp(50));continue;}
-            LinearLayout chip=box(false);chip.setGravity(Gravity.CENTER);chip.setMinimumHeight(dp(53));
-            String label=new String[]{"Сегодня","Календарь","Планы","Профиль"}[n];
+                plus.setContentDescription("Добавить");gap(nav,7);nav.addView(plus,dp(48),dp(48));gap(nav,7);continue;}
+            LinearLayout chip=box(false);chips[n]=chip;chip.setGravity(Gravity.CENTER);chip.setMinimumHeight(dp(53));
+            String label=new String[]{"Сегодня","Календарь","Планы","Настройки"}[n];
             int tint=n==tab?accent:mut;
             ImageView image=new ImageView(this);
-            String p=new String[]{"M3 10 L12 3 L21 10 V21 H15 V14 H9 V21 H3 Z","M3 6 Q3 4 5 4 H19 Q21 4 21 6 V19 Q21 21 19 21 H5 Q3 21 3 19 Z M3 9 H21 M8 2 V6 M16 2 V6","M3 6 L5 8 L9 4 M12 6 H21 M3 16 L5 18 L9 14 M12 16 H21","M12 3 A4 4 0 1 1 11.99 3 M4 21 Q4 14 12 14 Q20 14 20 21"}[n];
+            String p=new String[]{"M3 10 L12 3 L21 10 V21 H15 V14 H9 V21 H3 Z","M3 6 Q3 4 5 4 H19 Q21 4 21 6 V19 Q21 21 19 21 H5 Q3 21 3 19 Z M3 9 H21 M8 2 V6 M16 2 V6","M3 6 L5 8 L9 4 M12 6 H21 M3 16 L5 18 L9 14 M12 16 H21","M3 6 H8 M13 6 H21 M3 17 H13 M18 17 H21 M8 4 H13 V9 H8 Z M13 15 H18 V20 H13 Z"}[n];
             image.setImageDrawable(new Glyph(p,tint));chip.addView(image,dp(22),dp(22));space(chip,3);
             TextView navLabel=text(label,11,tint,n==tab);navLabel.setGravity(Gravity.CENTER);
             navLabel.setMaxLines(1);navLabel.setAutoSizeTextTypeUniformWithConfiguration(9,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             chip.addView(navLabel,MATCH_PARENT,dp(16));if(n==tab)chip.setBackground(bg(light?0x12516743:0x16c7d6b3,24));
-            hit(chip,()->go(n));fill(nav,chip);
+            hit(chip,()->go(n));fill(nav,chip);if(i==0||i==3)gap(nav,2);
             if(n==tab&&direction!=0){image.setScaleX(.7f);image.setScaleY(.7f);image.animate().scaleX(1).scaleY(1).setDuration(250).setInterpolator(new android.view.animation.OvershootInterpolator()).start();}
         }
         LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(width-dp(22),WRAP_CONTENT);np.setMargins(0,dp(4),0,dp(10));body.addView(nav,np);
-        setContentView(root);root.requestApplyInsets();
+        refreshNav();setContentView(root);root.requestApplyInsets();
         ScrollView view=scroll;view.post(()->view.scrollTo(0,offset));
-        if(direction!=0){
-            scroll.setTranslationX(-direction*dp(52));scroll.setAlpha(.25f);
-            scroll.animate().translationX(0).alpha(1).setDuration(245).setInterpolator(new android.view.animation.PathInterpolator(.2f,.75f,.15f,1)).start();
-        }
+    }
+    void gap(LinearLayout l,int n){l.addView(new Space(this),dp(n),1);}
+    static void monthBar(Main a,LinearLayout bar,String title,Runnable prev,Runnable center,Runnable next){
+        TextView back=a.button("‹",false,prev),forward=a.button("›",false,next);
+        back.setContentDescription("Назад");forward.setContentDescription("Вперёд");
+        for(TextView v:new TextView[]{back,forward}){v.setTextSize(25);a.pad(v,0,0);}
+        bar.addView(back,a.dp(46),a.dp(46));a.gap(bar,10);
+        TextView label=a.button(title,false,center);label.setBackground(null);a.pad(label,0,0);label.setTextSize(16);
+        a.fill(bar,label);a.gap(bar,10);bar.addView(forward,a.dp(46),a.dp(46));
     }
     void edit(Task t){editor=new Editor(this,t);editor.show();}
     void heading(String title,String sub){
@@ -203,16 +287,21 @@ public class Main extends Activity {
         List<Task> list=visible(),current=list.stream().filter(t->t.date.equals(today)&&!t.status.equals(status[4])).collect(Collectors.toList());
         long count=current.stream().filter(Task::done).count();
         space(page,14);
-        LinearLayout head=box(true);fill(head,text("Сегодня",34,ink,true));
+        LinearLayout head=box(true);
+        ImageView avatar=new ImageView(this);
+        avatar.setImageDrawable(new Glyph("M12 3 A4 4 0 1 1 11.99 3 M4 21 Q4 14 12 14 Q20 14 20 21",accent));
+        avatar.setBackground(bg(pane,25));pad(avatar,10,10);avatar.setContentDescription("Профиль");
+        head.addView(avatar,dp(46),dp(46));gap(head,10);hit(avatar,this::profile);
+        TextView title=text("Сегодня",32,ink,true);title.setMaxLines(1);title.setAutoSizeTextTypeUniformWithConfiguration(21,32,1,android.util.TypedValue.COMPLEX_UNIT_SP);fill(head,title);
         TextView progress=text(current.isEmpty()?"Tempo":count+" из "+current.size()+(count==current.size()?" ✓":""),14,accent,true);
         progress.setBackground(bg(pane,20));pad(progress,14,9);head.addView(progress);
         page.addView(head);space(page,4);page.addView(text(fmt(day,"EEEE, d MMMM"),15,ink,false));space(page,22);
-        if(update.available())page.addView(button("Обновить Tempo  ↑",true,()->update.offer()));
+        if(update.available()){page.addView(button("Обновить Tempo  ↑",true,()->update.offer()));space(page,14);}
         for(Task t:list)if(t.start>0){active=t;break;}
         if(active!=null){
             LinearLayout l=panel(page);l.addView(text("СЕЙЧАС",12,accent,true));space(l,6);
             l.addView(text(active.title,19,ink,true));timer=text(timerText(),25,accent,true);l.addView(timer);
-            LinearLayout r=box(true);fill(r,button("Пауза",false,()->timerStart(active)));fill(r,button("Готово",true,()->{active.stop(status[3]);changed();}));l.addView(r);
+            LinearLayout r=box(true);fill(r,button("Пауза",false,()->timerStart(active)));gap(r,10);fill(r,button("Готово",true,()->{active.stop(status[3]);changed();}));l.addView(r);
         }
         Task next=current.stream().filter(t->t.open()&&t!=active&&t.at()!=Long.MAX_VALUE&&t.at()+60000L>System.currentTimeMillis()).findFirst().orElse(null);
         if(next!=null){
@@ -233,21 +322,7 @@ public class Main extends Activity {
             page.addView(button("Перенести план дня",false,()->shift(current)));
         }
     }
-    void shift(List<Task> selected){
-        LocalDate d=day.plusDays(1);
-        new DatePickerDialog(this,(v,y,m,n)->{
-            LocalDate dest=LocalDate.of(y,m+1,n);
-            if(!dest.isAfter(day)){toast("Выберите более позднюю дату");return;}
-            EditText why=new EditText(this);why.setHint("Причина переноса");
-            AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Перенести открытые дела на "+fmt(dest,"d MMMM")+"?").setView(why)
-                .setPositiveButton("Перенести",null).setNegativeButton("Отмена",null).show();
-            dialog.getButton(-1).setOnClickListener(vv->{
-                String reason=why.getText().toString().trim();if(reason.isEmpty()){why.setError("Укажите причину");return;}
-                for(Task t:selected)if(t.open()){if(t.start>0)t.stop(status[2]);t.move(dest.toString(),t.time,reason);}
-                dialog.dismiss();changed();
-            });
-        },d.getYear(),d.getMonthValue()-1,d.getDayOfMonth()).show();
-    }
+    void shift(List<Task> selected){Sheet.move(this,selected,null);}
     void section(String title,List<Task> entries,boolean manual){
         if(entries.isEmpty())return;
         if(!title.isEmpty()){TextView h=text(title,17,title.equals("Просроченные")?clay:ink,true);pad(h,6,9);page.addView(h);}
@@ -301,7 +376,14 @@ public class Main extends Activity {
         r.setTag(t);parent.addView(r);
     }
     void strip(LinearLayout host,String[] labels,int selected,java.util.function.IntConsumer click){
-        HorizontalScrollView h=new HorizontalScrollView(this);h.setHorizontalScrollBarEnabled(false);
+        HorizontalScrollView h=new HorizontalScrollView(this){
+            @Override public boolean dispatchTouchEvent(MotionEvent event){
+                if(event.getActionMasked()==MotionEvent.ACTION_DOWN &&
+                   (canScrollHorizontally(1)||canScrollHorizontally(-1)))scrolling=true;
+                return super.dispatchTouchEvent(event);
+            }
+        };
+        h.setHorizontalScrollBarEnabled(false);
         LinearLayout row=box(true);
         for(int i=0;i<labels.length;i++){
             int n=i;TextView v=button(labels[i],i==selected,()->click.accept(n));
@@ -309,28 +391,27 @@ public class Main extends Activity {
             if(n==selected)h.post(()->h.scrollTo(Math.max(0,v.getLeft()-dp(20)),0));
         }
         h.addView(row);host.addView(h);space(host,12);
-        h.setOnTouchListener((v,e)->{scrolling=true;return false;});
     }
     void calendar(){
         heading("Календарь",fmt(day,"EEEE, d MMMM yyyy"));
         strip(page,new String[]{"День","Неделя","Месяц","Год"},mode,n->{mode=n;render(0,false);});
         LinearLayout card=panel(page),bar=box(true);
-        bar.addView(button("‹",false,()->step(-1)));
-        fill(bar,button(mode==3?""+day.getYear():fmt(day,"LLLL yyyy"),false,()->{day=LocalDate.now();render(0,false);}));
-        bar.addView(button("›",false,()->step(1)));card.addView(bar);space(card,9);
+        monthBar(this,bar,mode==3?""+day.getYear():fmt(day,"LLLL yyyy"),()->step(-1),()->{day=LocalDate.now();render(0,false);},()->step(1));
+        card.addView(bar);space(card,14);
         List<Task> all=visible();
         if(mode==3){
-            for(int i=0;i<4;i++){LinearLayout row=box(true);card.addView(row);
+            for(int i=0;i<4;i++){if(i>0)space(card,8);LinearLayout row=box(true);card.addView(row);
                 for(int j=0;j<3;j++){
                     LocalDate d=day.withDayOfMonth(1).withMonth(i*3+j+1);
                     long amount=all.stream().filter(t->t.date.startsWith(d.toString().substring(0,7))).count();
-                    fill(row,button(fmt(d,"LLL")+" · "+amount,d.getMonth()==day.getMonth(),()->{day=d;mode=2;render(0,false);}));
+                    if(j>0)gap(row,7);fill(row,button(fmt(d,"LLL")+" · "+amount,d.getMonth()==day.getMonth(),()->{day=d;mode=2;render(0,false);}));
                 }}
         }else if(mode>0){
             LocalDate first=mode==1?day:day.withDayOfMonth(1);
             LocalDate start=first.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
             LinearLayout row=box(true);card.addView(row);
             for(String s:"Пн Вт Ср Чт Пт Сб Вс".split(" ")){TextView h=text(s,12,mut,false);h.setGravity(Gravity.CENTER);fill(row,h);}
+            space(card,6);
             int cells=mode==1?7:((first.lengthOfMonth()+first.getDayOfWeek().getValue()-1+6)/7)*7;
             for(int i=0;i<cells;i++){
                 if(i%7==0){row=box(true);card.addView(row);}
@@ -340,7 +421,7 @@ public class Main extends Activity {
                 if(mode==2&&day.getMonth()!=d.getMonth())v.setAlpha(.42f);fill(row,v);
             }
         }else{
-            card.addView(button(fmt(day,"d MMMM")+"   ▾",false,()->new DatePickerDialog(this,(v,y,m,n)->{day=LocalDate.of(y,m+1,n);render(0,false);},day.getYear(),day.getMonthValue()-1,day.getDayOfMonth()).show()));
+            card.addView(button(fmt(day,"d MMMM")+"   ▾",false,()->Sheet.date(this,day,d->{day=d;render(0,false);})));
         }
         if(mode==1){
             LocalDate start=day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
@@ -382,8 +463,26 @@ public class Main extends Activity {
         sw.setTrackTintList(android.content.res.ColorStateList.valueOf(sw.isChecked()?0x995d8050:0x557f786b));sw.setMinimumHeight(dp(52));l.addView(sw);
         sw.setOnCheckedChangeListener((b,v)->{pref(key,v);Alerts.schedule(this,tasks);});
     }
+    void profile(){
+        Sheet sheet=new Sheet(this,"Профиль");
+        sheet.explain("Статистика на этом устройстве");
+        LinearLayout original=page;
+        page=sheet.body;
+        LinearLayout l=panel(page);caption(l,"За последние 7 дней");
+        List<Task> a=visible().stream().filter(t->t.date.compareTo(LocalDate.now().minusDays(6).toString())>=0&&t.date.compareTo(today)<=0&&!t.status.equals(status[4])).collect(Collectors.toList());
+        l.addView(text("Выполнено "+a.stream().filter(Task::done).count()+" из "+a.size()+"  ·  "+a.stream().mapToInt(t->t.minutes).sum()+" мин в плане",15,ink,true));
+        space(l,8);l.addView(text("По таймеру   "+duration(a.stream().mapToLong(Task::elapsed).sum()),15,accent,true));
+        for(String cat:areas){
+            List<Task> by=a.stream().filter(t->t.belongs(cat)).collect(Collectors.toList());
+            if(!by.isEmpty()){space(l,8);l.addView(text(cat+"  ·  "+by.stream().filter(Task::done).count()+" из "+by.size(),14,mut,false));}
+        }
+        Extras.stats(this,sheet.dialog);
+
+        page=original;
+        sheet.done("Настройки",()->{sheet.dialog.dismiss();go(3);});sheet.show();
+    }
     void settings(){
-        heading("Профиль","Tempo  ·  "+Update.VERSION);
+        heading("Настройки","Tempo  ·  "+Update.VERSION);
         LinearLayout l=panel(page);
         caption(l,"Обновления");update.attach(l);
         toggle(l,"Проверять при запуске","autocheck",true);
@@ -401,15 +500,6 @@ public class Main extends Activity {
                 try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}catch(Exception e){toast("Откройте настройки системы");}
             }));
         }
-        l=panel(page);caption(l,"За последние 7 дней");
-        List<Task> a=visible().stream().filter(t->t.date.compareTo(LocalDate.now().minusDays(6).toString())>=0&&t.date.compareTo(today)<=0&&!t.status.equals(status[4])).collect(Collectors.toList());
-        l.addView(text("Выполнено "+a.stream().filter(Task::done).count()+" из "+a.size()+"  ·  "+a.stream().mapToInt(t->t.minutes).sum()+" мин в плане",15,ink,true));
-        space(l,8);l.addView(text("По таймеру   "+duration(a.stream().mapToLong(Task::elapsed).sum()),15,accent,true));
-        for(String cat:areas){
-            List<Task> by=a.stream().filter(t->t.belongs(cat)).collect(Collectors.toList());
-            if(!by.isEmpty()){space(l,8);l.addView(text(cat+"  ·  "+by.stream().filter(Task::done).count()+" из "+by.size(),14,mut,false));}
-        }
-        Extras.stats(this);
         l=panel(page);caption(l,"Таймер");
         toggle(l,"Интервалы Pomodoro","pomo",false);
         if(prefs.getBoolean("pomo",false)){

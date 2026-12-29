@@ -19,7 +19,7 @@ import static android.view.ViewGroup.LayoutParams.*;
 final class Extras {
     static void template(Main a){
         String[] names={"День","Неделя","Проект"};
-        new AlertDialog.Builder(a,a.light?5:4).setTitle("Скопировать как шаблон").setItems(names,(d,i)->{
+        Sheet.select(a,"Скопировать как шаблон",names,-1,i->{
             if(i<2){
                 LocalDate start=i==0?a.day:a.day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
                 List<Task> source=a.visible().stream().filter(t->!t.date.isEmpty()&&t.date.compareTo(start.toString())>=0&&t.date.compareTo(start.plusDays(i==0?1:7).toString())<0).collect(Collectors.toList());
@@ -27,24 +27,25 @@ final class Extras {
             }else{
                 String[] projects=a.visible().stream().map(t->t.project).filter(s->!s.isEmpty()).distinct().toArray(String[]::new);
                 if(projects.length==0){a.toast("Сначала укажите проект в карточке дела");return;}
-                new AlertDialog.Builder(a,a.light?5:4).setTitle("Исходный проект").setItems(projects,(dd,k)->{
+                Sheet.select(a,"Исходный проект",projects,-1,k->{
                     String name=projects[k];
                     List<Task> source=a.visible().stream().filter(t->t.project.equals(name)||t.project.startsWith(name+"/")).collect(Collectors.toList());
-                    EditText input=new EditText(a);input.setHint("Название нового проекта");
-                    new AlertDialog.Builder(a).setTitle("Копия проекта").setView(input).setPositiveButton("Далее",(dlg,b)->{
+                    Sheet s=new Sheet(a,"Копия проекта");EditText input=Sheet.input(a,"Название проекта");
+                    s.add(input);
+                    s.done("Далее",()->{
                         String fresh=input.getText().toString().trim();if(fresh.isEmpty()||fresh.contains("/")){a.toast("Введите название без /");return;}
                         LocalDate start=source.stream().filter(t->!t.date.isEmpty()).map(t->LocalDate.parse(t.date)).min(LocalDate::compareTo).orElse(a.day);
-                        copy(a,source,start,new String[]{name,fresh});
-                    }).show();
-                }).show();
+                        s.dialog.dismiss();copy(a,source,start,new String[]{name,fresh});
+                    });s.show();
+                });
             }
-        }).show();
+        });
     }
     static void copy(Main a,List<Task> source,LocalDate start,String[] rename){
         if(source.isEmpty()){a.toast("Здесь пока нет дел для копирования");return;}
         LocalDate next=a.day.plusDays(1);
-        new DatePickerDialog(a,(v,y,m,n)->{
-            LocalDate dest=LocalDate.of(y,m+1,n);long days=ChronoUnit.DAYS.between(start,dest);
+        Sheet.date(a,next,dest->{
+            long days=ChronoUnit.DAYS.between(start,dest);
             a.ask("Добавить дел: "+source.size()+"?","Начало копии · "+a.fmt(dest,"d MMMM yyyy")+". Существующие записи сохранятся, возможны пересечения.",()->{
                 for(Task x:source){
                     Task t=x.copy(x.date.isEmpty()?"":LocalDate.parse(x.date).plusDays(days).toString());
@@ -53,7 +54,7 @@ final class Extras {
                 }
                 a.day=dest;a.tab=1;a.changed();
             });
-        },next.getYear(),next.getMonthValue()-1,next.getDayOfMonth()).show();
+        });
     }
     static int streak(Main a,Task habit){
         int count=0;
@@ -68,7 +69,7 @@ final class Extras {
         }
         return count;
     }
-    static void stats(Main a){
+    static void stats(Main a,Dialog profile){
         LinearLayout l=a.panel(a.page);
         a.caption(l,"Активность за 12 недель");
         List<Task> list=a.visible();
@@ -83,7 +84,7 @@ final class Extras {
                 if(count>0)cell.setAlpha(Math.min(1f,.32f+count*.17f));
                 if(d.isAfter(LocalDate.now()))cell.setAlpha(.15f);
                 cell.setContentDescription(a.fmt(d,"d MMMM")+" · "+count);
-                a.hit(cell,()->{a.day=d;a.tab=1;a.mode=0;a.render(1,false);});
+                a.hit(cell,()->{profile.dismiss();a.day=d;a.tab=1;a.mode=0;a.render(1,false);});
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,a.dp(16),1);lp.setMargins(a.dp(2),a.dp(2),a.dp(2),a.dp(2));row.addView(cell,lp);
             }
         }

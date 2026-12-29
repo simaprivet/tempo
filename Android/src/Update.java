@@ -13,8 +13,8 @@ import java.security.*;
 import org.json.*;
 
 final class Update {
-    static final String VERSION="0.3.1";
-    static final int CODE=301;
+    static final String VERSION="0.4.0";
+    static final int CODE=400;
     static final String BASE="https://raw.githubusercontent.com/simaprivet/tempo/";
     final Main a;
     TextView label,action;
@@ -58,7 +58,7 @@ final class Update {
         busy=true;status="Проверяем…";paint();
         new Thread(()->{
             try{
-                JSONObject r=new JSONObject(new String(get("main/android.json",16384,false),"UTF-8"));
+                JSONObject r=new JSONObject(new String(get("main/android.json"+(manual?"?check="+System.currentTimeMillis()/60000:""),16384,false),"UTF-8"));
                 if(!r.getString("version").matches("[0-9]+[.][0-9]+[.][0-9]+")||r.getInt("code")<1||r.getInt("size")<1||r.getInt("size")>20000000||!r.getString("sha256").matches("[a-f0-9]{64}"))throw new IOException();
                 a.runOnUiThread(()->{
                     if(a.isDestroyed())return;
@@ -71,9 +71,11 @@ final class Update {
     }
     void offer(){
         if(!available()||busy)return;
-        new AlertDialog.Builder(a,a.light?5:4).setTitle("Tempo "+meta.optString("version"))
-            .setMessage(meta.optString("notes")+"\n\n"+(meta.optInt("size")/1024+1)+" КБ · Android запросит подтверждение.")
-            .setNegativeButton("Позже",null).setPositiveButton("Скачать и установить",(d,w)->download()).show();
+        Sheet sheet=new Sheet(a,"Tempo "+meta.optString("version"));
+        sheet.explain(meta.optString("notes"));
+        sheet.explain((meta.optInt("size")/1024+1)+" КБ · Android запросит подтверждение.");
+        sheet.done("Скачать и установить",()->{sheet.dialog.dismiss();download();});
+        sheet.show();
     }
     void download(){
         if(busy)return;

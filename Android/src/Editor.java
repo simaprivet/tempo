@@ -24,7 +24,7 @@ final class Editor {
     EditText title,minutes,note,project,tags,repeatCount,why;
     TextView date,time,files;
     CheckBox noDate,noTime,strict;
-    Spinner priority,state,kind,repeat;
+    Choice priority,state,kind,repeat;
     LocalDate d;
     LocalTime clock;
     boolean[] chosen=new boolean[Main.areas.length];
@@ -39,10 +39,10 @@ final class Editor {
             }
         }
         d=t.date.isEmpty()?a.day:LocalDate.parse(t.date);
-        clock=t.time.isEmpty()?LocalTime.now().plusHours(1).withMinute(0):LocalTime.parse(t.time);
+        clock=t.time.isEmpty()?LocalTime.now().plusHours(1).withMinute(0).withSecond(0).withNano(0):LocalTime.parse(t.time);
         dialog=new Dialog(a,a.light?android.R.style.Theme_Material_Light_NoActionBar:android.R.style.Theme_Material_NoActionBar);
     }
-    void label(String s){TextView v=a.text(s,13,a.mut,true);a.pad(v,2,8);form.addView(v);}
+    void label(String s){TextView v=a.text(s,13,a.mut,true);v.setPadding(a.dp(2),a.dp(16),a.dp(2),a.dp(7));form.addView(v);}
     EditText field(String s,String hint,boolean multi){
         EditText v=new EditText(dialog.getContext());v.setText(s);v.setHint(hint);v.setHintTextColor(a.mut);v.setTextColor(a.ink);
         v.setTextSize(16);v.setSingleLine(!multi);v.setBackground(a.bg(a.pane,14));a.pad(v,12,12);
@@ -53,13 +53,25 @@ final class Editor {
         CheckBox v=new CheckBox(dialog.getContext());v.setText(s);v.setChecked(b);v.setTextColor(a.ink);
         v.setButtonTintList(android.content.res.ColorStateList.valueOf(a.accent));v.setMinHeight(a.dp(44));form.addView(v);return v;
     }
-    Spinner spinner(String[] options,String value){
-        Spinner sp=new Spinner(dialog.getContext());
-        ArrayAdapter<String> adapter=new ArrayAdapter<>(dialog.getContext(),android.R.layout.simple_spinner_dropdown_item,options);
-        sp.setAdapter(adapter);sp.setSelection(Math.max(0,Arrays.asList(options).indexOf(value)));
-        form.addView(sp,MATCH_PARENT,a.dp(48));return sp;
+    final class Choice{
+        int pos;
+        String[] items;
+        Choice(String[] options,String value){
+            items=options;pos=Math.max(0,Arrays.asList(options).indexOf(value));
+            TextView control=a.button(items[pos]+"    ▾",false,()->{});
+            a.hit(control,()->Sheet.select(a,"Выберите вариант",items,pos,n->{pos=n;control.setText(items[pos]+"    ▾");}));
+            form.addView(control);
+        }
+        int getSelectedItemPosition(){return pos;}
+        String getSelectedItem(){return items[pos];}
     }
+    Choice spinner(String[] options,String value){return new Choice(options,value);}
     void show(){
+        Window window=dialog.getWindow();
+        window.setStatusBarColor(a.base);
+        window.setNavigationBarColor(a.base);
+        window.getDecorView().setSystemUiVisibility(a.light?
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);
         LinearLayout shell=a.box(false);shell.setBackgroundColor(a.base);
         shell.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(0,i.getSystemWindowInsetTop(),0,i.getSystemWindowInsetBottom());return i;});
         LinearLayout bar=a.box(true);a.pad(bar,10,9);
@@ -71,7 +83,7 @@ final class Editor {
         title=field(t.title,"Название",false);
         if(t.trash){
             label("В корзине");form.addView(a.button("Восстановить",true,()->{old.trash=false;finish();}));
-            form.addView(a.button("Удалить навсегда",false,()->a.ask("Удалить запись?","Восстановление будет невозможно.",()->{a.tasks.remove(old);finish();})));
+            a.space(form,10);form.addView(a.button("Удалить навсегда",false,()->a.ask("Удалить запись?","Восстановление будет невозможно.",()->{a.tasks.remove(old);finish();})));
             bar.getChildAt(2).setVisibility(View.GONE);
             dialog.setContentView(shell);dialog.show();return;
         }
@@ -79,11 +91,17 @@ final class Editor {
             a.space(form,10);
             form.addView(a.button((old.start>0?"Пауза  ·  ":"▷   Начать  ·  ")+a.duration(old.elapsed()),false,()->{dialog.dismiss();a.timerStart(old);}));
         }
-        label("Дата и начало");
+        if(old!=null&&old.open()&&!old.date.isEmpty()){
+            a.space(form,10);
+            form.addView(a.button("Перенести дело",false,()->Sheet.move(a,Collections.singletonList(old),this)));
+        }
+        a.space(form,15);
+        LinearLayout captions=a.box(true);form.addView(captions);
+        a.fill(captions,a.text("Дата",13,a.mut,true));a.gap(captions,10);a.fill(captions,a.text("Начало",13,a.mut,true));a.space(form,7);
         LinearLayout r=a.box(true);form.addView(r);
-        date=a.button("",false,()->new DatePickerDialog(a,(v,y,m,n)->{d=LocalDate.of(y,m+1,n);noDate.setChecked(false);refresh();},d.getYear(),d.getMonthValue()-1,d.getDayOfMonth()).show());
-        time=a.button("",false,()->new TimePickerDialog(a,(v,h,m)->{clock=LocalTime.of(h,m);noDate.setChecked(false);noTime.setChecked(false);refresh();},clock.getHour(),clock.getMinute(),true).show());
-        a.fill(r,date);r.addView(new Space(a),a.dp(8),1);a.fill(r,time);
+        date=a.button("",false,()->Sheet.date(a,d,newDate->{d=newDate;noDate.setChecked(false);refresh();}));
+        time=a.button("",false,()->Sheet.clock(a,clock,v->{clock=v;noDate.setChecked(false);noTime.setChecked(false);refresh();}));
+        a.fill(r,date);a.gap(r,10);a.fill(r,time);
         noDate=check("Без даты · во входящие",t.date.isEmpty());
         noTime=check("Без времени",t.time.isEmpty());
         strict=check("Строгий интервал",t.strict);
@@ -96,8 +114,17 @@ final class Editor {
         for(int i=0;i<chosen.length;i++)chosen[i]=t.belongs(Main.areas[i]);
         a.hit(areas,()->{
             boolean[] temp=chosen.clone();
-            new AlertDialog.Builder(a,a.light?5:4).setTitle("Сферы жизни").setMultiChoiceItems(Main.areas,temp,(x,i,v)->temp[i]=v)
-                .setPositiveButton("Применить",(x,w)->{chosen=temp;ArrayList<String> l=new ArrayList<>();for(int i=0;i<chosen.length;i++)if(chosen[i])l.add(Main.areas[i]);t.area=String.join(", ",l);areas.setText(t.area.isEmpty()?"Выбрать":t.area);}).show();
+            Sheet sheet=new Sheet(a,"Сферы жизни");
+            for(int i=0;i<temp.length;i++){
+                int n=i;CheckBox b=new CheckBox(dialog.getContext());b.setText(Main.areas[i]);b.setTextColor(a.ink);
+                b.setMinHeight(a.dp(46));b.setButtonTintList(android.content.res.ColorStateList.valueOf(a.accent));
+                b.setChecked(temp[i]);b.setOnCheckedChangeListener((v,on)->temp[n]=on);sheet.body.addView(b);
+            }
+            sheet.done("Применить",()->{
+                chosen=temp;ArrayList<String> l=new ArrayList<>();
+                for(int i=0;i<chosen.length;i++)if(chosen[i])l.add(Main.areas[i]);
+                t.area=String.join(", ",l);areas.setText(t.area.isEmpty()?"Выбрать":t.area);sheet.dialog.dismiss();
+            });sheet.show();
         });
         label("Тип");kind=spinner(Main.kinds,t.kind);
         label("Статус");state=spinner(Main.status,t.status);
@@ -110,30 +137,30 @@ final class Editor {
             repeatCount=field("7","От 2 до 365",false);repeatCount.setInputType(InputType.TYPE_CLASS_NUMBER);
         }else if(!t.series.isEmpty())label("Изменения затронут только это вхождение");
         label("Заметка · Markdown");note=field(t.note,"Текст, ссылка или [[Название дела]] на отдельной строке",true);
-        form.addView(a.button("Предпросмотр",false,()->Notes.preview(a,value(note))));
-        files=a.text("",14,a.mut,false);form.addView(files);refreshFiles();
+        a.space(form,10);form.addView(a.button("Предпросмотр",false,()->Notes.preview(a,value(note))));
+        a.space(form,10);files=a.text("",14,a.mut,false);form.addView(files);refreshFiles();
         form.addView(a.button("Прикрепить файл",false,()->{
             Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
             a.startActivityForResult(i,31);
         }));
         if(old!=null){
             if(!t.history.isEmpty())label("Переносы\n"+t.history);
-            form.addView(a.button("Повторить как новое дело",false,()->{a.tasks.add(old.copy(a.day.toString()));finish();}));
-            TextView trash=a.button("В корзину",false,()->{old.stop(old.start>0?Main.status[2]:old.status);old.trash=true;finish();});trash.setTextColor(a.clay);form.addView(trash);
+            a.space(form,10);form.addView(a.button("Повторить как новое дело",false,()->{a.tasks.add(old.copy(a.day.toString()));finish();}));
+            a.space(form,14);TextView trash=a.button("В корзину",false,()->{old.stop(old.start>0?Main.status[2]:old.status);old.trash=true;finish();});trash.setTextColor(a.clay);form.addView(trash);
         }
         a.space(form,32);dialog.setContentView(shell);
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.show();shell.setTranslationY(a.dp(60));shell.setAlpha(.2f);shell.animate().translationY(0).alpha(1).setDuration(220).start();
     }
     void refreshFiles(){
-        files.setText(t.files.isEmpty()?"":"Открыть вложение ↗");
+        files.setVisibility(t.files.isEmpty()?View.GONE:View.VISIBLE);a.pad(files,4,14);files.setText(t.files.isEmpty()?"":"Открыть вложение ↗");
         a.hit(files,()->{
             if(t.files.isEmpty())return;
             String[] u=t.files.split("\n");
-            new AlertDialog.Builder(a).setItems(u,(dlg,i)->{
+            Sheet.select(a,"Открыть файл",u,-1,i->{
                 try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u[i])).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
                 catch(Exception e){a.toast("Не удалось открыть файл");}
-            }).show();
+            });
         });
     }
     void attached(Uri u){
@@ -169,6 +196,7 @@ final class Editor {
         }
         if(shifted()){
             if(value(why).isEmpty()){why.setError("Укажите причину");why.requestFocus();a.toast("Укажите причину переноса");return;}
+            if(t.start>0){t.stop(Main.status[2]);state.pos=2;}
             t.move(dateValue(),timeValue(),value(why));
         }else{t.date=dateValue();t.time=timeValue();}
         t.title=value(title);t.note=value(note);t.tags=value(tags);t.project=value(project);t.strict=strict.isEnabled()&&strict.isChecked();

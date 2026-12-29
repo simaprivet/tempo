@@ -18,9 +18,9 @@ import static android.view.ViewGroup.LayoutParams.*;
 
 final class Notes {
     static void preview(Main a,String source){
-        LinearLayout l=a.box(false);a.pad(l,19,16);l.setBackgroundColor(a.base);
-        ScrollView scroll=new ScrollView(a);scroll.addView(l);
-        AlertDialog dialog=new AlertDialog.Builder(a,a.light?5:4).setTitle("Заметка").setView(scroll).setPositiveButton("Закрыть",null).create();
+        Sheet sheet=new Sheet(a,"Заметка");
+        LinearLayout l=sheet.body;
+        Dialog dialog=sheet.dialog;
         boolean code=false;StringBuilder table=new StringBuilder();
         for(String raw:(source+"\n ").split("\n")){
             if(!code&&raw.startsWith("|")){table.append(raw).append("\n");continue;}
@@ -57,6 +57,6 @@ final class Notes {
             }
             l.addView(line);
         }
-        dialog.show();
+        sheet.show();
     }
 }
