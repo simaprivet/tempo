@@ -198,6 +198,8 @@ final class Editor {
         t.title=value(title);t.note=value(note);t.tags=value(tags);t.project=value(project);t.strict=strict.isEnabled()&&strict.isChecked();
         t.priority=(String)priority.getSelectedItem();t.kind=(String)kind.getSelectedItem();t.status=(String)state.getSelectedItem();
         if(t.start>0&&!t.status.equals(Main.status[1]))t.stop(t.status);
+        if(!t.done())t.completedOn="";
+        else if(old==null||!old.done())t.completedOn=LocalDate.now().toString();
         if(old!=null)a.tasks.set(a.tasks.indexOf(old),t);
         else{
             a.tasks.add(t);

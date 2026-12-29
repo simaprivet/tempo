@@ -84,7 +84,7 @@ final class Extras {
                 if(count>0)cell.setAlpha(Math.min(1f,.32f+count*.17f));
                 if(d.isAfter(LocalDate.now()))cell.setAlpha(.15f);
                 cell.setContentDescription(a.fmt(d,"d MMMM")+" · "+count);
-                a.hit(cell,()->{profile.dismiss();a.day=d;a.tab=1;a.mode=0;a.render(1,false);});
+                a.hit(cell,()->{profile.dismiss();a.day=d;a.tab=1;a.mode=2;a.render(1,false);});
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,a.dp(16),1);lp.setMargins(a.dp(2),a.dp(2),a.dp(2),a.dp(2));row.addView(cell,lp);
             }
         }

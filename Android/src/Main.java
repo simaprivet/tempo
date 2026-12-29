@@ -32,6 +32,8 @@ public class Main extends Activity {
     Task active;
     Update update;
     Editor editor;
+    Bitmap avatarPhoto;
+    java.util.function.Consumer<Bitmap> onPhoto;
     Handler loop=new Handler(Looper.getMainLooper());
     static final String[] areas={"Личное","Работа","Учёба","Спорт","Дом","Здоровье"};
     static final String[] status={"Запланировано","В процессе","На паузе","Выполнено","Отменено"};
@@ -102,13 +104,14 @@ public class Main extends Activity {
         long minute=System.currentTimeMillis()/60000;
         if(!moving&&!swiping&&!settling&&minute!=lastMinute){
             lastMinute=minute;
+            if(hasWindowFocus())Profile.visit(Main.this);
             if(!LocalDate.now().toString().equals(today)||tab==0||tab==1)render(0,true);
         }
         loop.postDelayed(this,1000);
     }};
     protected void onCreate(Bundle b){
-        super.onCreate(b);prefs=getSharedPreferences("prefs",0);db=new Store(this);tasks=db.load();update=new Update(this);
-        if(b!=null){tab=b.getInt("tab");day=LocalDate.parse(b.getString("day"));mode=b.getInt("mode");}
+        super.onCreate(b);prefs=getSharedPreferences("prefs",0);db=new Store(this);tasks=db.load();update=new Update(this);Profile.visit(this);avatarPhoto=Profile.read(this);
+        if(b!=null){tab=b.getInt("tab");day=LocalDate.parse(b.getString("day"));mode=b.getInt("mode")==1?1:2;}
         lastMinute=System.currentTimeMillis()/60000;render(0,false);loop.post(tick);
         if(b==null&&prefs.getBoolean("autocheck",true)&&System.currentTimeMillis()-prefs.getLong("checked",0)>21600000)update.check(false);
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0&&!prefs.contains("asked")){
@@ -117,15 +120,23 @@ public class Main extends Activity {
     }
     protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("mode",mode);b.putString("day",day.toString());}
     protected void onDestroy(){if(slide!=null)slide.end();if(tracker!=null){tracker.recycle();tracker=null;}loop.removeCallbacksAndMessages(null);db.close();super.onDestroy();}
-    protected void onResume(){super.onResume();if(update!=null)update.resume();}
+    protected void onResume(){
+        super.onResume();
+        if(Profile.visit(this)&&tab==3)render(0,true);
+        if(update!=null)update.resume();
+    }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==43&&result==RESULT_OK&&data!=null&&data.getData()!=null)Profile.load(this,data.getData());
         if(request==31&&result==RESULT_OK&&editor!=null&&data!=null)editor.attached(data.getData());
     }
     public void onBackPressed(){if(tab!=0)go(0);else super.onBackPressed();}
     final int[] offsets=new int[4];
     LocalDate calendarDay=LocalDate.now();
     FrameLayout viewport;
+    LinearLayout navigation;
+    float navProgress;
+    final android.animation.ArgbEvaluator colors=new android.animation.ArgbEvaluator();
     final View[] chips=new View[4];
     boolean scrolling,swiping,settling;
     float downX,downY;
@@ -163,9 +174,15 @@ public class Main extends Activity {
         float width=viewport.getWidth();
         scroll.setTranslationX(-sign*width*fraction);
         incoming.setTranslationX(sign*width*(1-fraction));
-        chips[tab].setAlpha(1-.35f*fraction);
-        chips[dest].setScaleX(1+.045f*fraction);chips[dest].setScaleY(1+.045f*fraction);
-        chips[dest].setBackground(bg(withAlpha(light?0x20516743:0x26c7d6b3,fraction),22));
+        navProgress=fraction;
+        navigation.invalidate();
+        tintChip(tab,1-fraction);tintChip(dest,fraction);
+    }
+    void tintChip(int i,float amount){
+        LinearLayout chip=(LinearLayout)chips[i];
+        int color=(int)colors.evaluate(amount,mut,accent);
+        ((TextView)chip.getChildAt(2)).setTextColor(color);
+        ((ImageView)chip.getChildAt(0)).setColorFilter(color);
     }
     int withAlpha(int color,float f){return (color&0xffffff)|(Math.round(Color.alpha(color)*f)<<24);}
     void settle(boolean commit,float at,float speed){
@@ -194,13 +211,11 @@ public class Main extends Activity {
         slide.start();
     }
     void refreshNav(){
+        navProgress=0;
+        navigation.invalidate();
         for(int i=0;i<4;i++){
-            LinearLayout chip=(LinearLayout)chips[i];boolean chosen=i==tab;
-            chip.setAlpha(1);chip.setScaleX(1);chip.setScaleY(1);
-            chip.setBackground(chosen?bg(light?0x20516743:0x26c7d6b3,22):null);
-            chip.setSelected(chosen);
-            ((TextView)chip.getChildAt(2)).setTextColor(chosen?accent:mut);
-            ((ImageView)chip.getChildAt(0)).setColorFilter(chosen?accent:mut);
+            chips[i].setSelected(i==tab);
+            tintChip(i,i==tab?1:0);
         }
     }
     public boolean dispatchTouchEvent(MotionEvent e){
@@ -277,7 +292,20 @@ public class Main extends Activity {
         viewport=new FrameLayout(this);
         body.addView(viewport,new LinearLayout.LayoutParams(width,0,1));
         viewport.addView(buildPage(),MATCH_PARENT,MATCH_PARENT);
-        LinearLayout nav=box(true);nav.setBackground(bg(pane,34));pad(nav,6,6);
+        LinearLayout nav=navigation=new LinearLayout(this){
+            final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void dispatchDraw(Canvas canvas){
+                View a=chips[tab],b=chips[dest];
+                float f=navProgress;
+                float left=a.getLeft()+(b.getLeft()-a.getLeft())*f;
+                float right=a.getRight()+(b.getRight()-a.getRight())*f;
+                float top=a.getTop(),bottom=a.getBottom(),radius=(bottom-top)/2f;
+                paint.setColor(light?0x24516743:0x2bc7d6b3);
+                canvas.drawRoundRect(left,top,right,bottom,radius,radius,paint);
+                super.dispatchDraw(canvas);
+            }
+        };
+        nav.setGravity(Gravity.CENTER_VERTICAL);nav.setBackground(bg(pane,34));pad(nav,6,6);
         for(int i=0;i<5;i++){
             int n=i<2?i:i-1;
             if(i==2){TextView plus=button("＋",true,()->edit(null));plus.setTextSize(25);plus.setBackground(bg(accent,28));pad(plus,0,0);
@@ -288,11 +316,10 @@ public class Main extends Activity {
             ImageView image=new ImageView(this);
             String p=new String[]{"M3 10 L12 3 L21 10 V21 H15 V14 H9 V21 H3 Z","M3 6 Q3 4 5 4 H19 Q21 4 21 6 V19 Q21 21 19 21 H5 Q3 21 3 19 Z M3 9 H21 M8 2 V6 M16 2 V6","M3 6 L5 8 L9 4 M12 6 H21 M3 16 L5 18 L9 14 M12 16 H21","M3 6 H8 M13 6 H21 M3 17 H13 M18 17 H21 M8 4 H13 V9 H8 Z M13 15 H18 V20 H13 Z"}[n];
             image.setImageDrawable(new Glyph(p,tint));chip.addView(image,dp(22),dp(22));space(chip,3);
-            TextView navLabel=text(label,11,tint,n==tab);navLabel.setGravity(Gravity.CENTER);
+            TextView navLabel=text(label,11,tint,false);navLabel.setGravity(Gravity.CENTER);
             navLabel.setMaxLines(1);navLabel.setAutoSizeTextTypeUniformWithConfiguration(9,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-            chip.addView(navLabel,MATCH_PARENT,dp(16));if(n==tab)chip.setBackground(bg(light?0x12516743:0x16c7d6b3,24));
+            chip.addView(navLabel,MATCH_PARENT,dp(16));
             hit(chip,()->go(n));fill(nav,chip);if(i==0||i==3)gap(nav,2);
-            if(n==tab&&direction!=0){image.setScaleX(.7f);image.setScaleY(.7f);image.animate().scaleX(1).scaleY(1).setDuration(250).setInterpolator(new android.view.animation.OvershootInterpolator()).start();}
         }
         LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(width-dp(22),WRAP_CONTENT);np.setMargins(0,dp(4),0,dp(10));body.addView(nav,np);
         refreshNav();setContentView(root);root.requestApplyInsets();
@@ -320,8 +347,7 @@ public class Main extends Activity {
         space(page,14);
         LinearLayout head=box(true);
         ImageView avatar=new ImageView(this);
-        avatar.setImageDrawable(new Glyph("M12 3 A4 4 0 1 1 11.99 3 M4 21 Q4 14 12 14 Q20 14 20 21",accent));
-        avatar.setBackground(bg(pane,25));pad(avatar,10,10);avatar.setContentDescription("Профиль");
+        Profile.icon(this,avatar,avatarPhoto);avatar.setContentDescription("Профиль");
         TextView title=text("Сегодня",32,ink,true);title.setMaxLines(1);title.setAutoSizeTextTypeUniformWithConfiguration(21,32,1,android.util.TypedValue.COMPLEX_UNIT_SP);fill(head,title);
         TextView progress=text(current.isEmpty()?"Tempo":count+" из "+current.size()+(count==current.size()?" ✓":""),14,accent,true);
         progress.setBackground(bg(pane,20));pad(progress,14,9);head.addView(progress);
@@ -331,13 +357,18 @@ public class Main extends Activity {
         for(Task t:list)if(t.start>0){active=t;break;}
         if(active!=null){
             LinearLayout l=panel(page);l.addView(text("СЕЙЧАС",12,accent,true));space(l,6);
-            l.addView(text(active.title,19,ink,true));timer=text(timerText(),25,accent,true);l.addView(timer);
+            l.addView(text(active.title,19,ink,true));space(l,9);
+            timer=text(timerText(),16,accent,true);timer.setFontFeatureSettings("tnum");l.addView(timer);
+            if(active.minutes>0){space(l,4);l.addView(text("План  ·  "+active.minutes+" мин",13,mut,false));}
+            space(l,14);
             LinearLayout r=box(true);fill(r,button("Пауза",false,()->timerStart(active)));gap(r,10);fill(r,button("Готово",true,()->{active.stop(status[3]);changed();}));l.addView(r);
         }
         Task next=current.stream().filter(t->t.open()&&t!=active&&t.at()!=Long.MAX_VALUE&&t.at()+60000L>System.currentTimeMillis()).findFirst().orElse(null);
-        if(next!=null){
-            LinearLayout l=panel(page),r=box(true);fill(r,text("Б Л И Ж А Й Ш Е Е",11,accent,true));r.addView(text(next.time,16,accent,true));l.addView(r);
-            taskRow(l,next,true,false);l.addView(button("▷   Начать",false,()->timerStart(next)));
+        Task paused=active==null?current.stream().filter(t->t.status.equals(status[2])&&t.elapsed()>0&&t.at()<=System.currentTimeMillis()).findFirst().orElse(null):null;
+        Task suggested=paused==null?next:paused;
+        if(suggested!=null){
+            LinearLayout l=panel(page),r=box(true);fill(r,text(paused==null?"Б Л И Ж А Й Ш Е Е":"Н А   П А У З Е",11,accent,true));r.addView(text(suggested.time,16,accent,true));l.addView(r);
+            taskRow(l,suggested,true,false);l.addView(button(suggested.status.equals(status[2])?"▷   Продолжить":"▷   Начать",false,()->timerStart(suggested)));
         }
         if(current.isEmpty()){
             LinearLayout l=panel(page);space(l,7);l.addView(text("День свободен",22,ink,true));space(l,7);
@@ -389,11 +420,15 @@ public class Main extends Activity {
         TextView name=text(t.title,big?21:16,t.done()?mut:ink,true);
         if(t.done())name.setPaintFlags(name.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG);
         title.addView(name);space(title,5);
-        String detail=Stream.of(t.area,t.minutes>0?t.minutes+" мин":"",t.strict?"строго":"",t.priority.equals("Высокий")?"важно":"",t.status.equals(status[0])?"":t.status,
+        String detail=Stream.of(t.area,t.minutes>0?(t.status.equals(status[2])?"план ":"")+t.minutes+" мин":"",t.strict?"строго":"",t.priority.equals("Высокий")?"важно":"",t.status.equals(status[0])?"":t.status,
             !t.date.isEmpty()&&!t.date.equals(today)?fmt(LocalDate.parse(t.date),"d MMM"):"",t.kind.equals("Задача")?"":t.kind,t.project,t.tags)
             .filter(s->!s.isEmpty()).collect(Collectors.joining(" · "));
         if(t.kind.equals("Привычка"))detail+=" · Серия "+Extras.streak(this,t);
-        title.addView(text(detail,12,t.priority.equals("Высокий")?clay:mut,false));fill(r,title);
+        title.addView(text(detail,12,t.priority.equals("Высокий")?clay:mut,false));
+        if(t.status.equals(status[2])&&!t.trash){
+            space(title,4);title.addView(text("Прошло   "+duration(t.elapsed()),13,accent,true));
+        }
+        fill(r,title);
         hit(title,()->edit(t));
         title.setOnLongClickListener(v->{if(t.open())timerStart(t);return true;});
         TextView check=text(t.trash?"↶":t.done()?"✓":"○",t.done()?20:27,accent,true);
@@ -418,26 +453,62 @@ public class Main extends Activity {
         LinearLayout row=box(true);
         for(int i=0;i<labels.length;i++){
             int n=i;TextView v=button(labels[i],i==selected,()->click.accept(n));
-            if(i!=selected)v.setBackground(bg(pane,16));row.addView(v);row.addView(new Space(this),dp(6),1);
-            if(n==selected)h.post(()->h.scrollTo(Math.max(0,v.getLeft()-dp(20)),0));
+            if(i!=selected)v.setBackground(bg(pane,16));row.addView(v);if(i+1<labels.length)gap(row,6);
+            if(n==selected)h.post(()->h.scrollTo(Math.max(0,v.getLeft()-dp(6)),0));
         }
-        h.addView(row);host.addView(h);space(host,12);
+        h.addView(row);host.addView(h);
+        View track=new View(this){
+            final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onMeasure(int widthSpec,int heightSpec){
+                super.onMeasure(widthSpec,heightSpec);
+                if(row.getMeasuredWidth()<=h.getMeasuredWidth())setMeasuredDimension(getMeasuredWidth(),0);
+            }
+            int range(){return Math.max(0,row.getWidth()-h.getWidth());}
+            float thumb(){return Math.max(dp(32),getWidth()*h.getWidth()/(float)Math.max(1,row.getWidth()));}
+            @Override protected void onDraw(Canvas c){
+                float y=getHeight()/2f,r=dp(1),w=thumb();
+                float x=(getWidth()-w)*h.getScrollX()/Math.max(1,range());
+                p.setColor(withAlpha(mut,.13f));c.drawRoundRect(0,y-r,getWidth(),y+r,r,r,p);
+                p.setColor(withAlpha(accent,.68f));c.drawRoundRect(x,y-r,x+w,y+r,r,r,p);
+            }
+            float grab;
+            @Override public boolean onTouchEvent(MotionEvent e){
+                float w=thumb(),travel=Math.max(1,getWidth()-w);
+                switch(e.getActionMasked()){
+                    case MotionEvent.ACTION_DOWN:
+                        scrolling=true;getParent().requestDisallowInterceptTouchEvent(true);
+                        grab=e.getX()-travel*h.getScrollX()/Math.max(1,range());
+                        if(grab<0||grab>w)grab=w/2;
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        getParent().requestDisallowInterceptTouchEvent(false);return true;
+                }
+                h.scrollTo(Math.round(range()*(e.getX()-grab)/travel),0);return true;
+            }
+        };
+        host.addView(track,MATCH_PARENT,dp(18));
+        Runnable refresh=()->{
+            track.invalidate();
+            for(int i=0;i<row.getChildCount();i+=2){
+                View v=row.getChildAt(i);
+                int clipped=Math.max(h.getScrollX()-v.getLeft(),v.getRight()-h.getScrollX()-h.getWidth());
+                v.setAlpha(Math.max(0,1-Math.max(0,clipped)/(float)dp(12)));
+                v.setVisibility(v.getAlpha()==0?View.INVISIBLE:View.VISIBLE);
+            }
+        };
+        h.setOnScrollChangeListener((v,x,y,oldX,oldY)->refresh.run());
+        h.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->refresh.run());
+        space(host,6);
     }
     void calendar(){
         heading("Календарь",fmt(day,"EEEE, d MMMM yyyy"));
-        strip(page,new String[]{"День","Неделя","Месяц","Год"},mode,n->{mode=n;render(0,false);});
+        strip(page,new String[]{"Неделя","Месяц"},mode-1,n->{mode=n+1;render(0,false);});
         LinearLayout card=panel(page),bar=box(true);
-        monthBar(this,bar,mode==3?""+day.getYear():fmt(day,"LLLL yyyy"),()->step(-1),()->{day=LocalDate.now();render(0,false);},()->step(1));
+        monthBar(this,bar,fmt(day,"LLLL yyyy"),()->step(-1),()->{day=LocalDate.now();render(0,false);},()->step(1));
         card.addView(bar);space(card,14);
         List<Task> all=visible();
-        if(mode==3){
-            for(int i=0;i<4;i++){if(i>0)space(card,8);LinearLayout row=box(true);card.addView(row);
-                for(int j=0;j<3;j++){
-                    LocalDate d=day.withDayOfMonth(1).withMonth(i*3+j+1);
-                    long amount=all.stream().filter(t->t.date.startsWith(d.toString().substring(0,7))).count();
-                    if(j>0)gap(row,7);fill(row,button(fmt(d,"LLL")+" · "+amount,d.getMonth()==day.getMonth(),()->{day=d;mode=2;render(0,false);}));
-                }}
-        }else if(mode>0){
+        {
             LocalDate first=mode==1?day:day.withDayOfMonth(1);
             LocalDate start=first.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
             LinearLayout row=box(true);card.addView(row);
@@ -451,8 +522,6 @@ public class Main extends Activity {
                 pad(v,0,2);if(!day.equals(d))v.setBackground(null);
                 if(mode==2&&day.getMonth()!=d.getMonth())v.setAlpha(.42f);fill(row,v);
             }
-        }else{
-            card.addView(button(fmt(day,"d MMMM")+"   ▾",false,()->Sheet.date(this,day,d->{day=d;render(0,false);})));
         }
         if(mode==1){
             LocalDate start=day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
@@ -467,7 +536,7 @@ public class Main extends Activity {
         space(page,10);page.addView(button("Копировать по шаблону",false,()->Extras.template(this)));
     }
     void step(int n){
-        day=mode==0?day.plusDays(n):mode==1?day.plusWeeks(n):mode==2?day.plusMonths(n):day.plusYears(n);
+        day=mode==1?day.plusWeeks(n):day.plusMonths(n);
         render(n,false);
     }
 
@@ -515,9 +584,23 @@ public class Main extends Activity {
     void settings(){
         heading("Настройки","Tempo  ·  "+Update.VERSION);
         LinearLayout l=panel(page);
-        caption(l,"Обновления");update.attach(l);
-        toggle(l,"Проверять при запуске","autocheck",true);
-        l=panel(page);caption(l,"Оформление");toggle(l,"Светлая тема","light",false);toggle(l,"Прозрачные панели","glass",true);
+        Profile.entry(this,l);
+        l=panel(page);caption(l,"Оформление");
+        FrameLayout demo=new FrameLayout(this);
+        demo.setBackground(bg(base,17));demo.setClipToOutline(true);
+        Wall sample=new Wall(this,light);
+        sample.setTranslationY(-dp(55));
+        demo.addView(sample,MATCH_PARENT,dp(355));
+        LinearLayout example=box(true);example.setBackground(bg(pane,14));pad(example,13,14);
+        LinearLayout content=box(false);
+        content.addView(text("Чтение",16,ink,true));space(content,4);
+        content.addView(text("14:30  ·  30 мин",13,mut,false));fill(example,content);
+        TextView mark=text("✓",18,on,true);mark.setGravity(Gravity.CENTER);mark.setBackground(bg(accent,22));
+        example.addView(mark,dp(36),dp(36));
+        FrameLayout.LayoutParams inset=new FrameLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT,Gravity.CENTER);
+        inset.setMargins(dp(12),dp(18),dp(12),dp(18));demo.addView(example,inset);
+        l.addView(demo,MATCH_PARENT,dp(116));space(l,6);
+        toggle(l,"Светлая тема","light",false);toggle(l,"Прозрачные панели","glass",true);
         strip(l,new String[]{"Шалфей","Кофе","Глина"},prefs.getInt("accent",0),n->{prefs.edit().putInt("accent",n).apply();render(0,true);});
         l=panel(page);caption(l,"Напоминания");toggle(l,"До начала дела","alerts",true);
         int[] values={5,10,15,30,60};int idx=0;for(int i=0;i<5;i++)if(values[i]==prefs.getInt("lead",10))idx=i;
@@ -538,6 +621,8 @@ public class Main extends Activity {
             labelInterval(l,"Отдых","rest",new int[]{5,10,15},5);
         }
         caption(page,"Данные хранятся на этом устройстве");
+        l=panel(page);caption(l,"Обновления");update.attach(l);
+        toggle(l,"Проверять при запуске","autocheck",true);
     }
     void labelInterval(LinearLayout l,String title,String key,int[] values,int defaultValue){
         caption(l,title);
@@ -549,7 +634,7 @@ public class Main extends Activity {
         strip(l,labels,chosen,i->{prefs.edit().putInt(key,values[i]).apply();render(0,true);});
     }
     String timerText(){
-        if(!prefs.getBoolean("pomo",false))return duration(active.elapsed());
+        if(!prefs.getBoolean("pomo",false))return "Прошло   "+duration(active.elapsed());
         long focus=60000L*prefs.getInt("focus",25),period=focus+60000L*prefs.getInt("rest",5);
         long offset=active.elapsed()%period;
         return (offset<focus?"Фокус   ":"Отдых   ")+duration((offset<focus?focus:period)-offset);

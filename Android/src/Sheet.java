@@ -35,7 +35,7 @@ final class Sheet {
         body=a.box(false);a.pad(body,19,19);
         LinearLayout header=a.box(true);
         a.fill(header,a.text(heading,21,a.ink,true));
-        TextView close=a.button("×",false,dialog::dismiss);close.setTextSize(21);a.pad(close,0,0);
+        TextView close=a.button("×",false,dialog::dismiss);close.setBackground(null);close.setTextSize(21);a.pad(close,0,0);
         close.setContentDescription("Закрыть");header.addView(close,a.dp(46),a.dp(46));
         body.addView(header);a.space(body,12);
         error=a.text("",14,a.clay,false);error.setVisibility(View.GONE);

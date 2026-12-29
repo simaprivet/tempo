@@ -6,6 +6,7 @@ import org.json.*;
 
 final class Task {
     String id=UUID.randomUUID().toString(),title="",date="",time="",area="",note="",tags="",project="",history="",files="",series="",kind="Задача",priority="Обычный",status="Запланировано";
+    String completedOn="";
     int minutes=30;
     boolean strict,trash;
     long spent,start;
@@ -33,14 +34,19 @@ final class Task {
     boolean belongs(String a){return a.isEmpty()||Arrays.asList(area.split(", ")).contains(a);}
     long at(){return time.isEmpty()||date.isEmpty()?Long.MAX_VALUE:LocalDateTime.parse(date+"T"+time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();}
     long elapsed(){return spent+(start==0?0:Math.max(0,System.currentTimeMillis()-start));}
-    void stop(String next){spent=elapsed();start=0;status=next;}
+    void stop(String next){
+        boolean wasDone=done();
+        spent=elapsed();start=0;status=next;
+        if(!done())completedOn="";
+        else if(!wasDone)completedOn=LocalDate.now().toString();
+    }
     void move(String d,String t,String why){
         history+=LocalDate.now()+"  ·  "+date+" "+time+" → "+d+" "+t+"  ·  "+why+"\n";
         date=d;time=t;
     }
     Task copy(String d){
         Task t=new Task(json());t.id=UUID.randomUUID().toString();t.date=d;t.history="";
-        t.status="Запланировано";t.start=t.spent=0;t.trash=false;return t;
+        t.status="Запланировано";t.completedOn="";t.start=t.spent=0;t.trash=false;return t;
     }
     static final Comparator<Task> ORDER=Comparator.comparing((Task t)->t.date).thenComparing(t->t.time.isEmpty()?"99":t.time);
     static LocalDate repeat(LocalDate d,int rule,int i){
