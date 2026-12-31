@@ -55,11 +55,3 @@ jobs:
             test "$(gh release view "$old" --json isPrerelease --jq .isPrerelease)" = true
             gh release delete "$old" --yes --cleanup-tag
           done < previews
-          # One-time retirement of the development builds predating the first stable release.
-          if [[ "$tag" = v0.6.1 && "$GH_REPO" = simaprivet/tempo ]]; then
-            for old in v0.3.0 v0.3.1 v0.4.0 v0.4.1 v0.4.2 v0.5.0 v0.5.1 v0.6.0; do
-              if gh release view "$old" >/dev/null 2>&1; then
-                gh release delete "$old" --yes --cleanup-tag
-              fi
-            done
-          fi
