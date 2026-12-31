@@ -126,7 +126,8 @@ final class Editor {
             lengths.addView(v,new LinearLayout.LayoutParams(0,WRAP_CONTENT,n<0?1.38f:1f));
         }
     }
-    void show(){
+    void show(){show(false);}
+    void show(boolean compose){
         a.edgeToEdge(dialog.getWindow());
         LinearLayout shell=a.box(false);shell.setBackgroundColor(a.base);
         shell.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
@@ -138,7 +139,7 @@ final class Editor {
         LinearLayout root=a.box(false);a.pad(root,15,9);scroll.addView(root);
         form=card(root);
         title=field(t.title,a.tr("Название дела"),false);
-        title.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);title.setBackground(null);title.setTextSize(21);title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);title.setBackground(null);title.setTextSize(compose?17:21);title.setTypeface(Typeface.DEFAULT_BOLD);
         a.pad(title,3,6);
         if(old==null){
             title.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
@@ -243,7 +244,15 @@ final class Editor {
             a.space(form,10);form.addView(a.button(a.tr("Повторить как новое дело"),false,()->{a.tasks.add(old.copy(a.day.toString()));finish();}));
             a.space(form,14);TextView trash=a.button(a.tr("В корзину"),false,()->{old.stop(old.start>0?Main.status[2]:old.status);old.trash=true;finish();});trash.setTextColor(a.clay);form.addView(trash);
         }
-        a.space(form,32);dialog.setContentView(shell);
+        a.space(form,32);
+        if(compose){
+            shell.removeView(bar);bar.removeView(save);
+            shell.setOnApplyWindowInsetsListener(null);shell.setBackground(null);
+            save.setLayoutParams(new LinearLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT));
+            LinearLayout bottom=a.box(false);a.pad(bottom,15,9);bottom.addView(save);shell.addView(bottom);
+            new Composer(this,shell).open();return;
+        }
+        dialog.setContentView(shell);
         if(old==null)title.requestFocus();
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|
             (old==null?WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE:WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN));

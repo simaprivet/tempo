@@ -1,9 +1,9 @@
 {
-  "version": "0.7.0",
+  "version": "0.7.1",
   "stableVersion": "0.7.0",
-  "code": 700,
-  "size": 123483,
-  "sha256": "f227dd3c23bb5353cf34697916d096eceb65bd6ff8c1d076c2705658b38f3fdb",
-  "notes": "Стабильная версия для Android. Возврат перенесённых дел, серии выполнения, резервные копии, теги, предпросмотр оформления, вложенные проекты, подзадачи и шаблоны расписаний с проверкой пересечений.",
-  "notes_en": "Stable Android release with rescheduling undo, streaks, backups, tags, appearance preview, nested projects, subtasks and schedule templates with conflict checks."
+  "code": 701,
+  "size": 135771,
+  "sha256": "e5a9c0cb96f88cef3949b8aa475d8a3ccb85036a69966b09e60da55ffd9542a1",
+  "notes": "Новый экран «＋» со вкладками «Чат» и «Дело». Вставьте список по одному делу в строке, проверьте время и выберите, что добавить. Пока ввод локальный, без ИИ.",
+  "notes_en": "Swipe between Chat and Task in the new + screen. Enter one task per line, edit times and select what to add. Local input only, no AI yet."
 }

@@ -319,7 +319,7 @@ public class Main extends Activity {
         nav.setGravity(Gravity.CENTER_VERTICAL);nav.setBackground(bg(pane,34));pad(nav,6,6);
         for(int i=0;i<5;i++){
             int n=i<2?i:i-1;
-            if(i==2){TextView plus=button("＋",true,()->edit(null));plus.setTextSize(25);plus.setBackground(bg(accent,28));pad(plus,0,0);
+            if(i==2){TextView plus=button("＋",true,this::compose);plus.setTextSize(25);plus.setBackground(bg(accent,28));pad(plus,0,0);
                 plus.setContentDescription(tr("Добавить"));gap(nav,7);nav.addView(plus,dp(48),dp(48));gap(nav,7);continue;}
             LinearLayout chip=box(false);chips[n]=chip;chip.setGravity(Gravity.CENTER);chip.setMinimumHeight(dp(53));
             String label=new String[]{tr("Сегодня"),tr("Календарь"),tr("Планы"),tr("Настройки")}[n];
@@ -345,6 +345,8 @@ public class Main extends Activity {
         TextView label=a.button(title,false,center);label.setBackground(null);a.pad(label,0,0);label.setTextSize(16);
         a.fill(bar,label);a.gap(bar,10);bar.addView(forward,a.dp(46),a.dp(46));
     }
+    final Composer.State draft=new Composer.State();
+    void compose(){editor=new Editor(this,null);editor.show(true);}
     void edit(Task t){editor=new Editor(this,t);editor.show();}
     void heading(String title,String sub){
         space(page,12);page.addView(text(title,33,ink,true));space(page,5);page.addView(text(sub,14,ink,false));space(page,20);
@@ -665,6 +667,8 @@ public class Main extends Activity {
             render(0,true);
         })));
         Quick.settings(this,page);
+        l=panel(page);caption(l,english?"Open with +":"При нажатии «＋»");
+        strip(l,english?new String[]{"Chat","Task"}:new String[]{"Чат","Дело"},prefs.getBoolean("manualFirst",false)?1:0,n->pref("manualFirst",n==1));
         l=panel(page);caption(l,tr("Оформление"));
         new Appearance(l);
         l=panel(page);caption(l,tr("Напоминания"));toggle(l,tr("До начала дела"),"alerts",true);
