@@ -21,7 +21,9 @@ final class Editor {
     final Task old,t;
     final Dialog dialog;
     LinearLayout form;
-    EditText title,note,project,tags,repeatCount;
+    EditText title,note,project,repeatCount;
+    TextView tags;
+    void refreshTags(){tags.setText(t.tags.isEmpty()?"＋  "+a.tr("Теги"):Tags.display(t.tags));}
     TextView date,time,files;
     LinearLayout shortcuts,lengths,extra,repeatOptions;
     Runnable updateRepeat;
@@ -38,6 +40,7 @@ final class Editor {
             t.minutes=a.prefs.getInt("defaultMinutes",30);
             t.priority=a.prefs.getString("defaultPriority",Quick.priorities[0]);
             if(a.tab==2){
+                t.tags=a.tagFilter;
                 if(a.scope.equals("Входящие"))t.date="";
                 if(a.scope.equals("Привычки"))t.kind="Привычка";
                 if(a.scope.equals("Заметки")){t.kind="Заметка";t.date="";t.minutes=0;}
@@ -179,6 +182,7 @@ final class Editor {
         strict=check(a.tr("Строгий интервал"),t.strict);
         refresh();
         label(a.tr("Длительность"));a.space(form,7);lengths=a.box(true);form.addView(lengths);lengths();
+        LinearLayout twoParent=form;
         LinearLayout two=a.box(true);two.setGravity(Gravity.TOP);form.addView(two);
         LinearLayout left=a.box(false),right=a.box(false);a.fill(two,left);a.gap(two,10);a.fill(two,right);
         form=left;label(a.tr("Приоритет"));priority=spinner(Quick.priorities,t.priority);
@@ -198,12 +202,13 @@ final class Editor {
                 t.area=String.join(", ",l);areas.setText(t.area.isEmpty()?a.tr("Выбрать"):a.areaText(t.area));sheet.dialog.dismiss();
             });sheet.show();
         });
+        a.space(twoParent,12);
+        tags=a.button("",false,()->Tags.choose(a,this));refreshTags();twoParent.addView(tags);
         fold(root,a.tr("Ещё параметры"),old!=null||!t.kind.equals(Main.kinds[0]));
         extra=form;
         label(a.tr("Тип"));kind=spinner(Main.kinds,t.kind);
         label(a.tr("Статус"));state=spinner(Main.status,t.status);
         label(a.tr("Проект · до 10 уровней"));project=field(t.project,a.tr("Учёба / Курс / Раздел"),false);
-        label(a.tr("Теги"));tags=field(t.tags,a.tr("Через запятую"),false);
         if(old==null){
             label(a.tr("Повторять"));
             repeat=spinner(new String[]{a.tr("Один раз"),a.tr("Ежедневно"),a.tr("Через день"),a.tr("Еженедельно"),a.tr("Раз в 2 недели"),a.tr("Ежемесячно"),a.tr("Последний такой день недели месяца")},"");
@@ -280,11 +285,12 @@ final class Editor {
             if(t.start>0){t.stop(Main.status[2]);state.pos=2;}
             t.move(dateValue(),timeValue());
         }else{t.date=dateValue();t.time=timeValue();}
-        t.title=value(title);t.note=value(note);t.tags=value(tags);t.project=value(project);if(restore==null)t.strict=strict.isEnabled()&&strict.isChecked();
+        t.title=value(title);t.note=value(note);t.project=value(project);if(restore==null)t.strict=strict.isEnabled()&&strict.isChecked();
         t.priority=(String)priority.getSelectedItem();t.kind=(String)kind.getSelectedItem();t.status=(String)state.getSelectedItem();
         if(t.start>0&&!t.status.equals(Main.status[1]))t.stop(t.status);
         if(!t.done())t.completedOn="";
         else if(old==null||!old.done())t.completedOn=LocalDate.now().toString();
+        Tags.remember(a,t,old);
         if(old!=null)a.tasks.set(a.tasks.indexOf(old),t);
         else{
             a.tasks.add(t);

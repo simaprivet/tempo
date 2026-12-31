@@ -15,7 +15,7 @@ final class Backup {
     static final int CREATE=81,OPEN=82,MB=1024*1024;
     static final String[] FLAGS={"light","english","glass","alerts","twice","autocheck","pomo"};
     static final String[] NUMBERS={"accent","focus","rest","lead","defaultMinutes"};
-    static final String[] TEXT={"profileName","defaultPriority"};
+    static final String[] TEXT={"profileName","defaultPriority","tagLibrary","recentTags"};
     final Main a;
     final File dir;
     final ArrayList<Task> tasks=new ArrayList<>();

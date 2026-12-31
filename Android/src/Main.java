@@ -49,14 +49,20 @@ public class Main extends Activity {
     void ask(String title,String message,Runnable action){
         Sheet s=new Sheet(this,title);s.explain(message);s.done(tr("Продолжить"),()->{s.dialog.dismiss();action.run();});s.show();
     }
+    static class Palette {
+        final int ink,mut,clay,accent,base,on,pane;
+        Palette(boolean light,boolean glass,int a){
+            ink=light?0xff372d24:0xfff7ecdc;mut=light?0xff685947:0xffd5c6b6;
+            clay=light?0xff934b35:0xffefb096;
+            accent=(light?new int[]{0xff516044,0xff79533a,clay}:new int[]{0xffc7d6b3,0xffe6c19e,clay})[a];
+            base=light?0xfffaf4e9:0xff2e251f;on=light?0xfffffaf1:0xff28221d;
+            pane=glass?(light?0xeafffbf2:0xe32e2620):base;
+        }
+    }
     void palette(){
         light=prefs.getBoolean("light",false);
-        int a=prefs.getInt("accent",0);
-        ink=light?0xff372d24:0xfff7ecdc;mut=light?0xff685947:0xffd5c6b6;
-        clay=light?0xff934b35:0xffefb096;
-        accent=(light?new int[]{0xff516044,0xff79533a,clay}:new int[]{0xffc7d6b3,0xffe6c19e,clay})[a];
-        base=light?0xfffaf4e9:0xff2e251f;on=light?0xfffffaf1:0xff28221d;
-        pane=prefs.getBoolean("glass",true)?(light?0xeafffbf2:0xe32e2620):base;
+        Palette p=new Palette(light,prefs.getBoolean("glass",true),prefs.getInt("accent",0));
+        ink=p.ink;mut=p.mut;clay=p.clay;accent=p.accent;base=p.base;on=p.on;pane=p.pane;
     }
     GradientDrawable bg(int color,int r){
         GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(r));
@@ -426,7 +432,7 @@ public class Main extends Activity {
         if(t.done())name.setPaintFlags(name.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG);
         title.addView(name);space(title,5);
         String detail=Stream.of(areaText(t.area),t.minutes>0?(t.status.equals(status[2])?tr("план "):"")+Quick.length(this,t.minutes):"",t.strict?tr("строго"):"",t.priority.equals("Высокий")?tr("важно"):"",t.status.equals(status[0])?"":tr(t.status),
-            !t.date.isEmpty()&&!t.date.equals(today)?fmt(LocalDate.parse(t.date),"d MMM"):"",t.kind.equals("Задача")?"":tr(t.kind),t.project,t.tags)
+            !t.date.isEmpty()&&!t.date.equals(today)?fmt(LocalDate.parse(t.date),"d MMM"):"",t.kind.equals("Задача")?"":tr(t.kind),t.project,Tags.display(t.tags))
             .filter(s->!s.isEmpty()).collect(Collectors.joining(" · "));
         title.addView(text(detail,12,t.priority.equals("Высокий")?clay:mut,false));
         if(t.status.equals(status[2])&&!t.trash){
@@ -541,13 +547,21 @@ public class Main extends Activity {
         render(n,false);
     }
 
+    String tagFilter="";
     void plans(){
-        heading(tr("Планы"),tr("Все записи на устройстве"));
+        space(page,12);LinearLayout header=box(true);page.addView(header);
+        fill(header,text(tr("Планы"),33,ink,true));
+        header.addView(button("#  "+tr("Теги"),!tagFilter.isEmpty(),()->Tags.choose(this,null)));
+        space(page,5);
+        if(tagFilter.isEmpty())page.addView(text(tr("Все записи на устройстве"),14,ink,false));
+        else page.addView(button(Tags.display(tagFilter)+"    ×",false,()->{tagFilter="";render(0,false);}));
+        space(page,20);
         String[] scopes={"Все","Входящие","Проекты","Привычки","Заметки","Корзина"};
         strip(page,translated(scopes),Arrays.asList(scopes).indexOf(scope),i->{scope=scopes[i];render(0,false);});
         String[] groups={"Все сферы","Личное","Работа","Учёба","Спорт","Дом","Здоровье"};
         strip(page,translated(groups),filter.isEmpty()?0:Arrays.asList(groups).indexOf(filter),i->{filter=i==0?"":groups[i];render(0,false);});
-        List<Task> items=tasks.stream().filter(t->t.trash==scope.equals("Корзина")&&t.belongs(filter))
+        Set<String> required=Tags.parse(tagFilter);
+        List<Task> items=tasks.stream().filter(t->required.isEmpty()||Tags.parse(t.tags).containsAll(required)).filter(t->t.trash==scope.equals("Корзина")&&t.belongs(filter))
             .filter(t->scope.equals("Входящие")?t.date.isEmpty():scope.equals("Проекты")?!t.project.isEmpty():scope.equals("Привычки")?t.kind.equals("Привычка"):scope.equals("Заметки")?t.kind.equals("Заметка"):true)
             .sorted(Task.ORDER).collect(Collectors.toList());
         if(items.isEmpty())panel(page).addView(text(tr("Пока пусто"),16,mut,false));
@@ -558,10 +572,14 @@ public class Main extends Activity {
         }
         groupsMap.forEach((key,l)->section(key+(scope.equals("Проекты")?"   "+l.stream().filter(Task::done).count()+tr(" из ")+l.size():""),l,false));
     }
-    void toggle(LinearLayout l,String label,String key,boolean fallback){
-        Switch sw=new Switch(this);sw.setText(label);sw.setTextColor(ink);sw.setTextSize(15);sw.setChecked(prefs.getBoolean(key,fallback));
+    Switch switchControl(LinearLayout l,String label,boolean checked){
+        Switch sw=new Switch(this);sw.setText(label);sw.setTextColor(ink);sw.setTextSize(15);sw.setChecked(checked);
         sw.setThumbTintList(android.content.res.ColorStateList.valueOf(accent));
         sw.setTrackTintList(android.content.res.ColorStateList.valueOf(sw.isChecked()?0x995d8050:0x557f786b));sw.setMinimumHeight(dp(52));l.addView(sw);
+        return sw;
+    }
+    void toggle(LinearLayout l,String label,String key,boolean fallback){
+        Switch sw=switchControl(l,label,prefs.getBoolean(key,fallback));
         sw.setOnCheckedChangeListener((b,v)->{pref(key,v);Alerts.schedule(this,tasks);});
     }
     void profile(){
@@ -582,6 +600,51 @@ public class Main extends Activity {
         page=original;
         sheet.done(tr("Настройки"),()->{sheet.dialog.dismiss();go(3);});sheet.show();
     }
+    final class Appearance {
+        boolean light=Main.this.light,glass=prefs.getBoolean("glass",true);
+        int color=prefs.getInt("accent",0);
+        final LinearLayout preview=box(false),colors=box(false);
+        final TextView apply=button(tr("Применить"),true,()->{
+            prefs.edit().putBoolean("light",light).putBoolean("glass",glass).putInt("accent",color).apply();
+            render(0,true);
+        });
+        Appearance(LinearLayout l){
+            l.addView(preview);
+            option(l,tr("Светлая тема"),light,v->light=v);
+            option(l,tr("Прозрачные панели"),glass,v->glass=v);
+            l.addView(colors);space(l,6);l.addView(apply);
+            draw();
+        }
+        void option(LinearLayout l,String label,boolean checked,java.util.function.Consumer<Boolean> action){
+            Switch sw=switchControl(l,label,checked);
+            sw.setOnCheckedChangeListener((b,v)->{
+                sw.setTrackTintList(android.content.res.ColorStateList.valueOf(v?0x995d8050:0x557f786b));
+                action.accept(v);draw();
+            });
+        }
+        void draw(){
+            boolean changed=light!=Main.this.light||glass!=prefs.getBoolean("glass",true)||color!=prefs.getInt("accent",0);
+            apply.setEnabled(changed);apply.setAlpha(changed?1f:.42f);
+            colors.removeAllViews();
+            strip(colors,new String[]{tr("Шалфей"),tr("Кофе"),tr("Глина")},color,n->{color=n;draw();});
+            preview.removeAllViews();
+            Palette p=new Palette(light,glass,color);
+            FrameLayout demo=new FrameLayout(Main.this);
+            demo.setBackground(bg(p.base,17));demo.setClipToOutline(true);
+            Wall sample=new Wall(Main.this,light);
+            sample.setTranslationY(-dp(55));
+            demo.addView(sample,MATCH_PARENT,dp(355));
+            LinearLayout example=box(true);example.setBackground(bg(p.pane,14));pad(example,13,14);
+            LinearLayout content=box(false);
+            content.addView(text(tr("Чтение"),16,p.ink,true));space(content,4);
+            content.addView(text(tr("14:30  ·  30 мин"),13,p.mut,false));fill(example,content);
+            TextView mark=text("✓",18,p.on,true);mark.setGravity(Gravity.CENTER);mark.setBackground(bg(p.accent,22));
+            example.addView(mark,dp(36),dp(36));
+            FrameLayout.LayoutParams inset=new FrameLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT,Gravity.CENTER);
+            inset.setMargins(dp(12),dp(18),dp(12),dp(18));demo.addView(example,inset);
+            preview.addView(demo,MATCH_PARENT,dp(116));space(preview,6);
+        }
+    }
     void settings(){
         heading(tr("Настройки"),"Tempo  ·  "+Update.VERSION);
         LinearLayout l=panel(page);
@@ -597,22 +660,7 @@ public class Main extends Activity {
         })));
         Quick.settings(this,page);
         l=panel(page);caption(l,tr("Оформление"));
-        FrameLayout demo=new FrameLayout(this);
-        demo.setBackground(bg(base,17));demo.setClipToOutline(true);
-        Wall sample=new Wall(this,light);
-        sample.setTranslationY(-dp(55));
-        demo.addView(sample,MATCH_PARENT,dp(355));
-        LinearLayout example=box(true);example.setBackground(bg(pane,14));pad(example,13,14);
-        LinearLayout content=box(false);
-        content.addView(text(tr("Чтение"),16,ink,true));space(content,4);
-        content.addView(text(tr("14:30  ·  30 мин"),13,mut,false));fill(example,content);
-        TextView mark=text("✓",18,on,true);mark.setGravity(Gravity.CENTER);mark.setBackground(bg(accent,22));
-        example.addView(mark,dp(36),dp(36));
-        FrameLayout.LayoutParams inset=new FrameLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT,Gravity.CENTER);
-        inset.setMargins(dp(12),dp(18),dp(12),dp(18));demo.addView(example,inset);
-        l.addView(demo,MATCH_PARENT,dp(116));space(l,6);
-        toggle(l,tr("Светлая тема"),"light",false);toggle(l,tr("Прозрачные панели"),"glass",true);
-        strip(l,new String[]{tr("Шалфей"),tr("Кофе"),tr("Глина")},prefs.getInt("accent",0),n->{prefs.edit().putInt("accent",n).apply();render(0,true);});
+        new Appearance(l);
         l=panel(page);caption(l,tr("Напоминания"));toggle(l,tr("До начала дела"),"alerts",true);
         int[] values={5,10,15,30,60};int idx=0;for(int i=0;i<5;i++)if(values[i]==prefs.getInt("lead",10))idx=i;
         strip(l,new String[]{tr("5 мин"),tr("10 мин"),tr("15 мин"),tr("30 мин"),tr("1 ч")},idx,n->{prefs.edit().putInt("lead",values[n]).apply();Alerts.schedule(this,tasks);render(0,true);});

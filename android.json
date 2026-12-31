@@ -1,9 +1,9 @@
 {
-  "version": "0.6.4",
+  "version": "0.6.5",
   "stableVersion": "0.6.1",
-  "code": 604,
-  "size": 103004,
-  "sha256": "8b5c223a5cd47b7b45a1969ff7b3bb056c6c998539b3e89889ba39c594f2ac6f",
-  "notes": "В настройках можно сохранить дела, заметки, профиль и вложения в ZIP и проверить копию перед восстановлением.",
-  "notes_en": "Back up entries, notes, profile and attachments to a ZIP file in Settings. Review the backup before restoring."
+  "code": 605,
+  "size": 107100,
+  "sha256": "22d85b5d78f43b7c0a2e18a9afe6a28981d1214e7f5a74b85457b1b65d867f9a",
+  "notes": "Создавайте теги, выбирайте недавние и фильтруйте планы по нескольким тегам. В оформлении изменения видны только в примере до нажатия «Применить».",
+  "notes_en": "Create tags, reuse recent tags and filter plans by multiple tags. Appearance changes stay in the preview until you tap Apply."
 }
