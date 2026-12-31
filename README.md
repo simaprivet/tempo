@@ -2,7 +2,9 @@
 
 Локальный планировщик задач и расписания для Android и Windows.
 
-**[Скачать Tempo v0.6.1 для Android](https://raw.githubusercontent.com/simaprivet/tempo/v0.6.1/Tempo.apk)** · [Снимок экрана](Android/preview.png)
+**[Скачать последнюю стабильную Tempo для Android](https://github.com/simaprivet/tempo/releases/latest/download/Tempo.apk)** · [Снимок экрана](Android/preview.png)
+
+**v0.6.1 — первая стабильная версия для Android.** [Стабильные выпуски и промежуточные сборки](https://github.com/simaprivet/tempo/releases) отмечены отдельно. Стабильные версии сохраняются. После выхода следующей стабильной версии промежуточные сборки предыдущего цикла удаляются.
 
 ### Android 10 и новее
 
@@ -39,3 +41,7 @@
 - [Windows](Windows/) — отдельный клиент v0.2.0 на Avalonia и SQLite. В каталоге Windows выполните `dotnet publish -c Release -r win-x64 --self-contained true` с .NET 10 SDK.
 
 [План разработки](ROADMAP.md)
+
+### Публикация Android
+
+В `android.json` поле `version` задаёт версию для обновления из приложения, а `stableVersion` указывает последнюю стабильную версию. Для промежуточной сборки увеличьте `version` и `code`, обновите размер, SHA-256 и описание. Оставьте `stableVersion` без изменений. Для финального выпуска укажите в обоих полях одну версию. Так можно отметить уже проверенную сборку как стабильную без переустановки. Каждая новая сборка требует собственного тега и возрастающего кода Android.
