@@ -21,7 +21,8 @@ final class Editor {
     final Task old,t;
     final Dialog dialog;
     LinearLayout form;
-    EditText title,note,project,repeatCount;
+    EditText title,note,repeatCount;
+    TextView project,parentTask;
     TextView tags;
     void refreshTags(){tags.setText(t.tags.isEmpty()?"＋  "+a.tr("Теги"):Tags.display(t.tags));}
     TextView date,time,files;
@@ -46,9 +47,16 @@ final class Editor {
                 if(a.scope.equals("Заметки")){t.kind="Заметка";t.date="";t.minutes=0;}
             }
         }
+        t.project=source==null&&a.projects.active()?a.projects.path:Projects.clean(t.project);
         d=t.date.isEmpty()?a.day:LocalDate.parse(t.date);
         clock=t.time.isEmpty()?LocalTime.now().plusHours(1).withMinute(0).withSecond(0).withNano(0):LocalTime.parse(t.time);
         dialog=new Dialog(a,a.light?android.R.style.Theme_Material_Light_NoActionBar:android.R.style.Theme_Material_NoActionBar);
+    }
+    void refreshProject(){
+        project.setText(t.project.isEmpty()?"＋  "+a.tr("Проект"):t.project);
+        parentTask.setVisibility(t.project.isEmpty()?View.GONE:View.VISIBLE);
+        parentTask.setText(a.english?"Choose parent task":"Выбрать основное дело");
+        for(Task p:a.tasks)if(p.id.equals(t.parentId))parentTask.setText("↳   "+p.title);
     }
     void label(String s){TextView v=a.text(s,13,a.mut,true);v.setPadding(a.dp(2),a.dp(16),a.dp(2),a.dp(7));form.addView(v);}
     EditText field(String s,String hint,boolean multi){
@@ -151,7 +159,7 @@ final class Editor {
         }
         if(t.trash){
             label(a.tr("В корзине"));form.addView(a.button(a.tr("Восстановить"),true,()->{old.trash=false;finish();}));
-            a.space(form,10);form.addView(a.button(a.tr("Удалить навсегда"),false,()->a.ask(a.tr("Удалить запись?"),a.tr("Восстановление будет невозможно."),()->{a.tasks.remove(old);finish();})));
+            a.space(form,10);form.addView(a.button(a.tr("Удалить навсегда"),false,()->a.ask(a.tr("Удалить запись?"),a.tr("Восстановление будет невозможно."),()->{for(Task child:a.tasks)if(child.parentId.equals(old.id))child.parentId="";a.tasks.remove(old);finish();})));
             bar.getChildAt(2).setVisibility(View.GONE);
             dialog.setContentView(shell);dialog.show();return;
         }
@@ -204,11 +212,14 @@ final class Editor {
         });
         a.space(twoParent,12);
         tags=a.button("",false,()->Tags.choose(a,this));refreshTags();twoParent.addView(tags);
+        a.space(twoParent,10);
+        project=a.button("",false,()->a.projects.choose(this));twoParent.addView(project);
+        parentTask=a.button("",false,()->a.projects.parent(this));parentTask.setBackground(null);parentTask.setTextColor(a.accent);
+        twoParent.addView(parentTask);refreshProject();
         fold(root,a.tr("Ещё параметры"),old!=null||!t.kind.equals(Main.kinds[0]));
         extra=form;
         label(a.tr("Тип"));kind=spinner(Main.kinds,t.kind);
         label(a.tr("Статус"));state=spinner(Main.status,t.status);
-        label(a.tr("Проект · до 10 уровней"));project=field(t.project,a.tr("Учёба / Курс / Раздел"),false);
         if(old==null){
             label(a.tr("Повторять"));
             repeat=spinner(new String[]{a.tr("Один раз"),a.tr("Ежедневно"),a.tr("Через день"),a.tr("Еженедельно"),a.tr("Раз в 2 недели"),a.tr("Ежемесячно"),a.tr("Последний такой день недели месяца")},"");
@@ -271,7 +282,6 @@ final class Editor {
     void submit(Task.Slot restore){
         if(value(title).isEmpty()){title.setError(a.tr("Введите название"));title.requestFocus();return;}
         int count=1,rule=repeat==null?0:repeat.getSelectedItemPosition();
-        if(value(project).split("/").length>10){if(extra.getVisibility()!=View.VISIBLE)((ViewGroup)extra.getParent()).getChildAt(0).performClick();project.requestFocus();a.toast(a.tr("В проекте допустимо до 10 уровней"));return;}
         if(rule>0){
             if(dateValue().isEmpty()){a.toast(a.tr("Для повторения нужна дата"));return;}
             try{count=Integer.parseInt(value(repeatCount));}catch(Exception e){count=0;}
@@ -285,7 +295,7 @@ final class Editor {
             if(t.start>0){t.stop(Main.status[2]);state.pos=2;}
             t.move(dateValue(),timeValue());
         }else{t.date=dateValue();t.time=timeValue();}
-        t.title=value(title);t.note=value(note);t.project=value(project);if(restore==null)t.strict=strict.isEnabled()&&strict.isChecked();
+        t.title=value(title);t.note=value(note);Projects.moveBranch(a,old,t);if(restore==null)t.strict=strict.isEnabled()&&strict.isChecked();
         t.priority=(String)priority.getSelectedItem();t.kind=(String)kind.getSelectedItem();t.status=(String)state.getSelectedItem();
         if(t.start>0&&!t.status.equals(Main.status[1]))t.stop(t.status);
         if(!t.done())t.completedOn="";
@@ -296,7 +306,8 @@ final class Editor {
             a.tasks.add(t);
             for(int i=1;i<count;i++)a.tasks.add(t.copy(Task.repeat(d,rule,i).toString()));
         }
-        if(t.date.isEmpty()){a.tab=2;a.scope="Входящие";a.filter="";}
+        if(a.projects.active()&&!t.project.isEmpty()){a.projects.path=t.project;a.projects.collapsed.remove(t.parentId);}
+        else if(t.date.isEmpty()){a.tab=2;a.scope="Входящие";a.filter="";}
         else if(restore!=null||a.tab==1||!t.date.equals(a.today)){a.day=d;a.tab=1;a.filter="";}
         finish();
     }

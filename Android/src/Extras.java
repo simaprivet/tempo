@@ -25,11 +25,11 @@ final class Extras {
                 List<Task> source=a.visible().stream().filter(t->!t.date.isEmpty()&&t.date.compareTo(start.toString())>=0&&t.date.compareTo(start.plusDays(i==0?1:7).toString())<0).collect(Collectors.toList());
                 copy(a,source,start,null);
             }else{
-                String[] projects=a.visible().stream().map(t->t.project).filter(s->!s.isEmpty()).distinct().toArray(String[]::new);
+                String[] projects=Projects.catalog(a).toArray(new String[0]);
                 if(projects.length==0){a.toast(a.tr("Сначала укажите проект в карточке дела"));return;}
                 Sheet.select(a,a.tr("Исходный проект"),projects,-1,k->{
                     String name=projects[k];
-                    List<Task> source=a.visible().stream().filter(t->t.project.equals(name)||t.project.startsWith(name+"/")).collect(Collectors.toList());
+                    List<Task> source=a.tasks.stream().filter(t->!t.trash&&Projects.within(Projects.clean(t.project),name)).collect(Collectors.toList());
                     Sheet s=new Sheet(a,a.tr("Копия проекта"));EditText input=Sheet.input(a,a.tr("Название проекта"));
                     s.add(input);
                     s.done(a.tr("Далее"),()->{
@@ -47,10 +47,15 @@ final class Extras {
         Sheet.date(a,next,dest->{
             long days=ChronoUnit.DAYS.between(start,dest);
             a.ask(a.tr("Добавить дел: ")+source.size()+"?",a.tr("Начало копии · ")+a.fmt(dest,"d MMMM yyyy")+a.tr(". Существующие записи сохранятся, возможны пересечения."),()->{
+                Map<String,Task> copies=new LinkedHashMap<>();
                 for(Task x:source){
                     Task t=x.copy(x.date.isEmpty()?"":LocalDate.parse(x.date).plusDays(days).toString());
-                    if(rename!=null)t.project=rename[1]+x.project.substring(rename[0].length());
-                    t.series="";a.tasks.add(t);
+                    if(rename!=null)t.project=rename[1]+Projects.clean(x.project).substring(rename[0].length());
+                    t.series="";copies.put(x.id,t);
+                }
+                for(Task t:copies.values()){
+                    Task parent=copies.get(t.parentId);t.parentId=parent==null?"":parent.id;
+                    a.tasks.add(t);
                 }
                 a.day=dest;a.tab=1;a.changed();
             });

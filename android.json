@@ -1,9 +1,9 @@
 {
-  "version": "0.6.5",
+  "version": "0.6.6",
   "stableVersion": "0.6.1",
-  "code": 605,
-  "size": 107100,
-  "sha256": "22d85b5d78f43b7c0a2e18a9afe6a28981d1214e7f5a74b85457b1b65d867f9a",
-  "notes": "Создавайте теги, выбирайте недавние и фильтруйте планы по нескольким тегам. В оформлении изменения видны только в примере до нажатия «Применить».",
-  "notes_en": "Create tags, reuse recent tags and filter plans by multiple tags. Appearance changes stay in the preview until you tap Apply."
+  "code": 606,
+  "size": 115292,
+  "sha256": "5b931475fcddbd2f7a3652d45f98595142ee4dc20439df5e4af4ab95ae042604",
+  "notes": "В «Планах» появились проекты с разделами и общим прогрессом. Добавляйте подзадачи с собственным расписанием, сворачивайте ветки и копируйте структуру проекта.",
+  "notes_en": "Organize projects into sections, track progress, schedule subtasks, collapse branches and copy project hierarchies."
 }

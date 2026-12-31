@@ -141,7 +141,7 @@ public class Main extends Activity {
         if(request==43&&result==RESULT_OK&&data!=null&&data.getData()!=null)Profile.load(this,data.getData());
         if(request==31&&result==RESULT_OK&&editor!=null&&data!=null)editor.attached(data.getData());
     }
-    public void onBackPressed(){if(tab!=0)go(0);else super.onBackPressed();}
+    public void onBackPressed(){if(projects.active()&&!projects.path.isEmpty())projects.open(Projects.up(projects.path));else if(tab!=0)go(0);else super.onBackPressed();}
     final int[] offsets=new int[4];
     LocalDate calendarDay=LocalDate.now();
     FrameLayout viewport;
@@ -432,7 +432,7 @@ public class Main extends Activity {
         if(t.done())name.setPaintFlags(name.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG);
         title.addView(name);space(title,5);
         String detail=Stream.of(areaText(t.area),t.minutes>0?(t.status.equals(status[2])?tr("план "):"")+Quick.length(this,t.minutes):"",t.strict?tr("строго"):"",t.priority.equals("Высокий")?tr("важно"):"",t.status.equals(status[0])?"":tr(t.status),
-            !t.date.isEmpty()&&!t.date.equals(today)?fmt(LocalDate.parse(t.date),"d MMM"):"",t.kind.equals("Задача")?"":tr(t.kind),t.project,Tags.display(t.tags))
+            !t.date.isEmpty()&&!t.date.equals(today)?fmt(LocalDate.parse(t.date),"d MMM"):"",t.kind.equals("Задача")?"":tr(t.kind),projects.active()?"":t.project,Tags.display(t.tags))
             .filter(s->!s.isEmpty()).collect(Collectors.joining(" · "));
         title.addView(text(detail,12,t.priority.equals("Высокий")?clay:mut,false));
         if(t.status.equals(status[2])&&!t.trash){
@@ -547,6 +547,7 @@ public class Main extends Activity {
         render(n,false);
     }
 
+    final Projects projects=new Projects(this);
     String tagFilter="";
     void plans(){
         space(page,12);LinearLayout header=box(true);page.addView(header);
@@ -557,20 +558,21 @@ public class Main extends Activity {
         else page.addView(button(Tags.display(tagFilter)+"    ×",false,()->{tagFilter="";render(0,false);}));
         space(page,20);
         String[] scopes={"Все","Входящие","Проекты","Привычки","Заметки","Корзина"};
-        strip(page,translated(scopes),Arrays.asList(scopes).indexOf(scope),i->{scope=scopes[i];render(0,false);});
+        strip(page,translated(scopes),Arrays.asList(scopes).indexOf(scope),i->{scope=scopes[i];projects.path="";render(0,false);});
         String[] groups={"Все сферы","Личное","Работа","Учёба","Спорт","Дом","Здоровье"};
         strip(page,translated(groups),filter.isEmpty()?0:Arrays.asList(groups).indexOf(filter),i->{filter=i==0?"":groups[i];render(0,false);});
         Set<String> required=Tags.parse(tagFilter);
         List<Task> items=tasks.stream().filter(t->required.isEmpty()||Tags.parse(t.tags).containsAll(required)).filter(t->t.trash==scope.equals("Корзина")&&t.belongs(filter))
             .filter(t->scope.equals("Входящие")?t.date.isEmpty():scope.equals("Проекты")?!t.project.isEmpty():scope.equals("Привычки")?t.kind.equals("Привычка"):scope.equals("Заметки")?t.kind.equals("Заметка"):true)
             .sorted(Task.ORDER).collect(Collectors.toList());
+        if(projects.active()){projects.show(items);return;}
         if(items.isEmpty())panel(page).addView(text(tr("Пока пусто"),16,mut,false));
         Map<String,List<Task>> groupsMap=new LinkedHashMap<>();
         for(Task t:items){
-            String key=scope.equals("Проекты")?t.project:t.date.isEmpty()?tr("Без даты"):fmt(LocalDate.parse(t.date),"d MMMM yyyy");
+            String key=t.date.isEmpty()?tr("Без даты"):fmt(LocalDate.parse(t.date),"d MMMM yyyy");
             groupsMap.computeIfAbsent(key,k->new ArrayList<>()).add(t);
         }
-        groupsMap.forEach((key,l)->section(key+(scope.equals("Проекты")?"   "+l.stream().filter(Task::done).count()+tr(" из ")+l.size():""),l,false));
+        groupsMap.forEach((key,l)->section(key,l,false));
     }
     Switch switchControl(LinearLayout l,String label,boolean checked){
         Switch sw=new Switch(this);sw.setText(label);sw.setTextColor(ink);sw.setTextSize(15);sw.setChecked(checked);

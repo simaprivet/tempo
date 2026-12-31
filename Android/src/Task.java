@@ -6,7 +6,7 @@ import org.json.*;
 
 final class Task {
     String id=UUID.randomUUID().toString(),title="",date="",time="",area="",note="",tags="",project="",history="",files="",series="",kind="Задача",priority="Обычный",status="Запланировано";
-    String completedOn="",previousSlots="";
+    String parentId="",completedOn="",previousSlots="";
     int minutes=30;
     boolean strict,trash;
     long spent,start;
