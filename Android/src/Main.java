@@ -540,6 +540,7 @@ public class Main extends Activity {
             if(items.isEmpty())caption(page,tr("Нет дел на выбранную дату"));
         }
         page.addView(button(tr("＋   Добавить на ")+fmt(day,"d MMMM"),true,()->edit(null)));
+        space(page,10);page.addView(button(tr("Шаблоны"),false,()->new Templates(this).open()));
         space(page,10);page.addView(button(tr("Копировать по шаблону"),false,()->Extras.template(this)));
     }
     void step(int n){
@@ -552,13 +553,16 @@ public class Main extends Activity {
     void plans(){
         space(page,12);LinearLayout header=box(true);page.addView(header);
         fill(header,text(tr("Планы"),33,ink,true));
-        header.addView(button("#  "+tr("Теги"),!tagFilter.isEmpty(),()->Tags.choose(this,null)));
+        boolean templates=scope.equals("Шаблоны");
+        if(!templates)header.addView(button("#  "+tr("Теги"),!tagFilter.isEmpty(),()->Tags.choose(this,null)));
         space(page,5);
-        if(tagFilter.isEmpty())page.addView(text(tr("Все записи на устройстве"),14,ink,false));
+        if(templates)page.addView(text(english?"Saved tasks and schedules":"Сохранённые дела и расписания",14,ink,false));
+        else if(tagFilter.isEmpty())page.addView(text(tr("Все записи на устройстве"),14,ink,false));
         else page.addView(button(Tags.display(tagFilter)+"    ×",false,()->{tagFilter="";render(0,false);}));
         space(page,20);
-        String[] scopes={"Все","Входящие","Проекты","Привычки","Заметки","Корзина"};
+        String[] scopes={"Все","Входящие","Проекты","Шаблоны","Привычки","Заметки","Корзина"};
         strip(page,translated(scopes),Arrays.asList(scopes).indexOf(scope),i->{scope=scopes[i];projects.path="";render(0,false);});
+        if(templates){new Templates(this).show(page,null);return;}
         String[] groups={"Все сферы","Личное","Работа","Учёба","Спорт","Дом","Здоровье"};
         strip(page,translated(groups),filter.isEmpty()?0:Arrays.asList(groups).indexOf(filter),i->{filter=i==0?"":groups[i];render(0,false);});
         Set<String> required=Tags.parse(tagFilter);

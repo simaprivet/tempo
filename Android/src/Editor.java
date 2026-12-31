@@ -239,6 +239,7 @@ final class Editor {
         form=root;
         if(old!=null){
             if(!t.history.isEmpty())label(a.tr("Переносы\n")+t.history);
+            a.space(form,10);form.addView(a.button(a.english?"Create template from saved task":"Шаблон из сохранённого дела",false,()->new Templates(a).single(old)));
             a.space(form,10);form.addView(a.button(a.tr("Повторить как новое дело"),false,()->{a.tasks.add(old.copy(a.day.toString()));finish();}));
             a.space(form,14);TextView trash=a.button(a.tr("В корзину"),false,()->{old.stop(old.start>0?Main.status[2]:old.status);old.trash=true;finish();});trash.setTextColor(a.clay);form.addView(trash);
         }
@@ -306,6 +307,7 @@ final class Editor {
             a.tasks.add(t);
             for(int i=1;i<count;i++)a.tasks.add(t.copy(Task.repeat(d,rule,i).toString()));
         }
+        if(a.tab==2&&a.scope.equals("Шаблоны")){a.scope="Все";a.filter="";a.tagFilter="";}
         if(a.projects.active()&&!t.project.isEmpty()){a.projects.path=t.project;a.projects.collapsed.remove(t.parentId);}
         else if(t.date.isEmpty()){a.tab=2;a.scope="Входящие";a.filter="";}
         else if(restore!=null||a.tab==1||!t.date.equals(a.today)){a.day=d;a.tab=1;a.filter="";}

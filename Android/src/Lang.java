@@ -142,6 +142,7 @@ final class Lang {
             case "Статус": return "Status";
             case "Проект · до 10 уровней": return "Project · up to 10 levels";
             case "Учёба / Курс / Раздел": return "Study / Course / Unit";
+            case "Шаблоны": return "Templates";
             case "Теги": return "Tags";
             case "Через запятую": return "Separate with commas";
             case "Повторять": return "Repeat";

@@ -1,9 +1,9 @@
 {
-  "version": "0.6.6",
+  "version": "0.6.7",
   "stableVersion": "0.6.1",
-  "code": 606,
-  "size": 115292,
-  "sha256": "5b931475fcddbd2f7a3652d45f98595142ee4dc20439df5e4af4ab95ae042604",
-  "notes": "В «Планах» появились проекты с разделами и общим прогрессом. Добавляйте подзадачи с собственным расписанием, сворачивайте ветки и копируйте структуру проекта.",
-  "notes_en": "Organize projects into sections, track progress, schedule subtasks, collapse branches and copy project hierarchies."
+  "code": 607,
+  "size": 123484,
+  "sha256": "63854c1bad15a1f548d6c7e84f6f96261498a4406d867318607d778f72c37a79",
+  "notes": "Сохраняйте шаблоны дел, дней, недель и проектов в «Планах». Перед добавлением можно изменить время, убрать лишние дела и проверить пересечения.",
+  "notes_en": "Save task, day, week and project templates in Plans. Adjust times, skip entries and review schedule conflicts before adding."
 }

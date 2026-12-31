@@ -43,23 +43,10 @@ final class Extras {
     }
     static void copy(Main a,List<Task> source,LocalDate start,String[] rename){
         if(source.isEmpty()){a.toast(a.tr("Здесь пока нет дел для копирования"));return;}
-        LocalDate next=a.day.plusDays(1);
-        Sheet.date(a,next,dest->{
-            long days=ChronoUnit.DAYS.between(start,dest);
-            a.ask(a.tr("Добавить дел: ")+source.size()+"?",a.tr("Начало копии · ")+a.fmt(dest,"d MMMM yyyy")+a.tr(". Существующие записи сохранятся, возможны пересечения."),()->{
-                Map<String,Task> copies=new LinkedHashMap<>();
-                for(Task x:source){
-                    Task t=x.copy(x.date.isEmpty()?"":LocalDate.parse(x.date).plusDays(days).toString());
-                    if(rename!=null)t.project=rename[1]+Projects.clean(x.project).substring(rename[0].length());
-                    t.series="";copies.put(x.id,t);
-                }
-                for(Task t:copies.values()){
-                    Task parent=copies.get(t.parentId);t.parentId=parent==null?"":parent.id;
-                    a.tasks.add(t);
-                }
-                a.day=dest;a.tab=1;a.changed();
-            });
-        });
+        PlanTemplate p=new PlanTemplate(rename==null?PlanTemplate.DAY:PlanTemplate.PROJECT,
+            rename==null?a.tr("Копировать по шаблону"):rename[0],start,source);
+        if(rename!=null)p.root=rename[0];
+        Sheet.date(a,a.day.plusDays(1),dest->new Templates(a).draft(p,dest,rename==null?"":rename[1]));
     }
     static void stats(Main a,Dialog profile){
         LinearLayout l=a.panel(a.page);
