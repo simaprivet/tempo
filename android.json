@@ -1,7 +1,8 @@
 {
-  "version": "0.5.1",
-  "code": 501,
-  "size": 78428,
-  "sha256": "3a8ebe1d78ad4444b8919d7d3165f0434a2e9d648f1a886a93cf10ed75fd9f71",
-  "notes": "Круглый предпросмотр фото с масштабированием и перемещением. Изменения вступают в силу только после сохранения профиля. У фильтров в «Планах» теперь плавное затухание по краям."
+  "version": "0.6.0",
+  "code": 600,
+  "size": 94812,
+  "sha256": "48ec7fd953ba46f7e298ac528a39d41f59dd130ceab729e89f246ad7432bef3e",
+  "notes": "Чтобы добавить дело, достаточно названия. Выберите сегодня, завтра или входящие, задайте длительность в часах и минутах. В настройках можно изменить начальную длительность, приоритет и язык интерфейса. Добавлен английский.",
+  "notes_en": "Create a task with just a title. Pick today, tomorrow or the inbox and set a duration in hours and minutes. Choose default duration, priority and interface language in Settings. English is now available."
 }

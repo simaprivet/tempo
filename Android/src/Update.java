@@ -13,8 +13,8 @@ import java.security.*;
 import org.json.*;
 
 final class Update {
-    static final String VERSION="0.5.1";
-    static final int CODE=501;
+    static final String VERSION="0.6.0";
+    static final int CODE=600;
     static final String BASE="https://raw.githubusercontent.com/simaprivet/tempo/";
     final Main a;
     TextView label,action;
@@ -31,10 +31,10 @@ final class Update {
     void paint(){
         if(label==null)return;
         long checked=a.prefs.getLong("checked",0);
-        label.setText("Установлена "+VERSION+(checked==0?"":"\nПроверено "+new java.text.SimpleDateFormat("dd.MM в HH:mm",Main.RU).format(new Date(checked)))+
+        label.setText(a.tr("Установлена ")+VERSION+(checked==0?"":a.tr("\nПроверено ")+new java.text.SimpleDateFormat(a.tr("dd.MM в HH:mm"),a.english?Locale.ENGLISH:Main.RU).format(new Date(checked)))+
             (status.isEmpty()?"":"\n"+status));
         action.setEnabled(!busy);
-        action.setText(busy?"Подождите…":available()?"Обновить до "+meta.optString("version"):"Проверить обновления");
+        action.setText(busy?a.tr("Подождите…"):available()?a.tr("Обновить до ")+meta.optString("version"):a.tr("Проверить обновления"));
     }
     byte[] get(String path,int limit,boolean progress)throws IOException{
         HttpURLConnection c=(HttpURLConnection)new URL(BASE+path).openConnection();
@@ -47,7 +47,7 @@ final class Update {
                     if(n+out.size()>limit)throw new IOException();
                     out.write(b,0,n);
                     int pct=out.size()*100/limit;
-                    if(progress&&pct/5!=prev){prev=pct/5;a.runOnUiThread(()->{status="Загрузка · "+pct+" %";paint();});}
+                    if(progress&&pct/5!=prev){prev=pct/5;a.runOnUiThread(()->{status=a.tr("Загрузка · ")+pct+" %";paint();});}
                 }return out.toByteArray();
             }
         }finally{c.disconnect();}
@@ -55,7 +55,7 @@ final class Update {
     void fail(String message){a.runOnUiThread(()->{busy=false;status=message;paint();if(a.tab!=3)a.toast(message);});}
     void check(boolean manual){
         if(busy)return;
-        busy=true;status="Проверяем…";paint();
+        busy=true;status=a.tr("Проверяем…");paint();
         new Thread(()->{
             try{
                 JSONObject r=new JSONObject(new String(get("main/android.json"+(manual?"?check="+System.currentTimeMillis()/60000:""),16384,false),"UTF-8"));
@@ -63,24 +63,24 @@ final class Update {
                 a.runOnUiThread(()->{
                     if(a.isDestroyed())return;
                     meta=r;busy=false;a.prefs.edit().putLong("checked",System.currentTimeMillis()).apply();
-                    status=available()?"Доступна новая версия":"Установлена последняя версия";paint();
+                    status=available()?a.tr("Доступна новая версия"):a.tr("Установлена последняя версия");paint();
                     if(available()){if(manual)offer();else if(a.tab==0)a.render(0,true);}
                 });
-            }catch(Exception e){a.runOnUiThread(()->{status="Не удалось проверить. Повторите позже.";busy=false;paint();});}
+            }catch(Exception e){a.runOnUiThread(()->{status=a.tr("Не удалось проверить. Повторите позже.");busy=false;paint();});}
         }).start();
     }
     void offer(){
         if(!available()||busy)return;
         Sheet sheet=new Sheet(a,"Tempo "+meta.optString("version"));
-        sheet.explain(meta.optString("notes"));
-        sheet.explain((meta.optInt("size")/1024+1)+" КБ · Android запросит подтверждение.");
-        sheet.done("Скачать и установить",()->{sheet.dialog.dismiss();download();});
+        sheet.explain(a.english?meta.optString("notes_en","A new version of Tempo is available."):meta.optString("notes"));
+        sheet.explain((meta.optInt("size")/1024+1)+a.tr(" КБ · Android запросит подтверждение."));
+        sheet.done(a.tr("Скачать и установить"),()->{sheet.dialog.dismiss();download();});
         sheet.show();
     }
     void download(){
         if(busy)return;
         if(a.tab!=3)a.go(3);
-        busy=true;status="Загрузка…";paint();
+        busy=true;status=a.tr("Загрузка…");paint();
         new Thread(()->{
             try{
                 byte[] bytes=get("v"+meta.getString("version")+"/Tempo.apk",meta.getInt("size"),true);
@@ -94,20 +94,20 @@ final class Update {
                 if(newer==null||!old.packageName.equals(newer.packageName)||newer.getLongVersionCode()!=meta.getInt("code")||
                     newer.getLongVersionCode()<=old.getLongVersionCode()||!Arrays.equals(old.signingInfo.getApkContentsSigners(),newer.signingInfo.getApkContentsSigners()))throw new SecurityException();
                 a.runOnUiThread(()->{busy=false;if(!a.isDestroyed())install();});
-            }catch(Exception e){fail("Не удалось загрузить или проверить APK. Текущая версия сохранена.");}
+            }catch(Exception e){fail(a.tr("Не удалось загрузить или проверить APK. Текущая версия сохранена."));}
         }).start();
     }
     void resume(){
-        if(waiting){waiting=false;if(a.getPackageManager().canRequestPackageInstalls())install();else fail("Установка не разрешена");}
+        if(waiting){waiting=false;if(a.getPackageManager().canRequestPackageInstalls())install();else fail(a.tr("Установка не разрешена"));}
     }
     void install(){
         try{
             if(!a.getPackageManager().canRequestPackageInstalls()){
-                waiting=true;status="Разрешите установку обновления для Tempo";paint();
+                waiting=true;status=a.tr("Разрешите установку обновления для Tempo");paint();
                 a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())));return;
             }
-            status="Пакет проверен";paint();
+            status=a.tr("Пакет проверен");paint();
             a.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Apk.URI,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-        }catch(Exception e){fail("Системный установщик недоступен");}
+        }catch(Exception e){fail(a.tr("Системный установщик недоступен"));}
     }
 }

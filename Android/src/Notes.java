@@ -18,7 +18,7 @@ import static android.view.ViewGroup.LayoutParams.*;
 
 final class Notes {
     static void preview(Main a,String source){
-        Sheet sheet=new Sheet(a,"Заметка");
+        Sheet sheet=new Sheet(a,a.tr("Заметка"));
         LinearLayout l=sheet.body;
         Dialog dialog=sheet.dialog;
         boolean code=false;StringBuilder table=new StringBuilder();
@@ -51,7 +51,7 @@ final class Notes {
                     line.setTextColor(a.accent);
                     a.hit(line,()->{
                         for(Task t:a.tasks)if(!t.trash&&t.title.equals(id)){dialog.dismiss();new Editor(a,t).show();return;}
-                        a.toast("Запись не найдена");
+                        a.toast(a.tr("Запись не найдена"));
                     });
                 }
             }

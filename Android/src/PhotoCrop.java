@@ -17,21 +17,21 @@ final class PhotoCrop extends View {
     int pointer=-1;
 
     static void show(Main a,Bitmap source,Consumer<Bitmap> accept){
-        Sheet dialog=new Sheet(a,"Фото профиля");
+        Sheet dialog=new Sheet(a,a.tr("Фото профиля"));
         PhotoCrop crop=new PhotoCrop(a,source);
-        dialog.explain("Передвиньте фото и измените масштаб двумя пальцами или кнопками.");
+        dialog.explain(a.tr("Передвиньте фото и измените масштаб двумя пальцами или кнопками."));
         dialog.add(crop);
         LinearLayout tools=a.box(true);
         TextView minus=a.button("−",false,()->crop.zoomBy(.8f));
         TextView plus=a.button("+",false,()->crop.zoomBy(1.25f));
-        minus.setContentDescription("Уменьшить");plus.setContentDescription("Увеличить");
+        minus.setContentDescription(a.tr("Уменьшить"));plus.setContentDescription(a.tr("Увеличить"));
         minus.setTextSize(20);plus.setTextSize(20);
         tools.addView(minus,a.dp(50),a.dp(48));a.gap(tools,8);
-        a.fill(tools,a.button("Сбросить",false,crop::reset));a.gap(tools,8);
+        a.fill(tools,a.button(a.tr("Сбросить"),false,crop::reset));a.gap(tools,8);
         tools.addView(plus,a.dp(50),a.dp(48));dialog.add(tools);
         LinearLayout buttons=a.box(true);
-        a.fill(buttons,a.button("Отмена",false,dialog.dialog::dismiss));a.gap(buttons,8);
-        a.fill(buttons,a.button("Применить",true,()->{
+        a.fill(buttons,a.button(a.tr("Отмена"),false,dialog.dialog::dismiss));a.gap(buttons,8);
+        a.fill(buttons,a.button(a.tr("Применить"),true,()->{
             Bitmap result=crop.result();
             dialog.dialog.dismiss();accept.accept(result);
         }));
@@ -40,7 +40,7 @@ final class PhotoCrop extends View {
 
     PhotoCrop(Main a,Bitmap image){
         super(a);source=image;accent=a.accent;reset();
-        setContentDescription("Круглый предпросмотр фотографии");
+        setContentDescription(a.tr("Круглый предпросмотр фотографии"));
         pinch=new ScaleGestureDetector(a,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             @Override public boolean onScale(ScaleGestureDetector d){
                 float old=side();

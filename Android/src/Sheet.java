@@ -36,7 +36,7 @@ final class Sheet {
         LinearLayout header=a.box(true);
         a.fill(header,a.text(heading,21,a.ink,true));
         TextView close=a.button("×",false,dialog::dismiss);close.setBackground(null);close.setTextSize(21);a.pad(close,0,0);
-        close.setContentDescription("Закрыть");header.addView(close,a.dp(46),a.dp(46));
+        close.setContentDescription(a.tr("Закрыть"));header.addView(close,a.dp(46),a.dp(46));
         body.addView(header);a.space(body,12);
         error=a.text("",14,a.clay,false);error.setVisibility(View.GONE);
         scroll.addView(body);shell.addView(scroll);dialog.setContentView(shell);
@@ -61,9 +61,9 @@ final class Sheet {
         s.show();
     }
     static void date(Main a,LocalDate value,Consumer<LocalDate> onSelect){
-        Sheet s=new Sheet(a,"Выберите дату");
+        Sheet s=new Sheet(a,a.tr("Выберите дату"));
         s.add(new Month(a,value,null,d->{s.dialog.dismiss();onSelect.accept(d);}));
-        s.add(a.button("Сегодня",false,()->{s.dialog.dismiss();onSelect.accept(LocalDate.now());}));
+        s.add(a.button(a.tr("Сегодня"),false,()->{s.dialog.dismiss();onSelect.accept(LocalDate.now());}));
         s.show();
     }
     static class Month extends LinearLayout{
@@ -80,7 +80,7 @@ final class Sheet {
             Main.monthBar(a,bar,a.fmt(view,"LLLL yyyy"),()->{view=view.minusMonths(1);drawMonth();},
                 ()->{view=chosen;drawMonth();},()->{view=view.plusMonths(1);drawMonth();});
             a.space(this,12);LinearLayout row=a.box(true);addView(row);
-            for(String label:"Пн Вт Ср Чт Пт Сб Вс".split(" ")){
+            for(String label:a.tr("Пн Вт Ср Чт Пт Сб Вс").split(" ")){
                 TextView v=a.text(label,12,a.mut,true);v.setGravity(Gravity.CENTER);a.fill(row,v);
             }
             a.space(this,5);
@@ -104,16 +104,20 @@ final class Sheet {
         }
     }
     static void clock(Main a,LocalTime value,Consumer<LocalTime> onSelect){
-        Sheet s=new Sheet(a,"Время начала");
+        clock(a,value,onSelect,null);
+    }
+    static void clock(Main a,LocalTime value,Consumer<LocalTime> onSelect,Runnable clear){
+        Sheet s=new Sheet(a,a.tr("Время начала"));
         LinearLayout row=a.box(true);
         EditText hh=number(a,value.getHour()),mm=number(a,value.getMinute());
         a.fill(row,hh);TextView colon=a.text("  :  ",22,a.mut,true);row.addView(colon);a.fill(row,mm);
-        hh.setContentDescription("Часы");mm.setContentDescription("Минуты");s.add(row);
-        s.done("Выбрать",()->{
+        hh.setContentDescription(a.tr("Часы"));mm.setContentDescription(a.tr("Минуты"));s.add(row);
+        if(clear!=null)s.add(a.button(a.tr("Без времени"),false,()->{s.dialog.dismiss();clear.run();}));
+        s.done(a.tr("Выбрать"),()->{
             try{
                 LocalTime result=LocalTime.of(Integer.parseInt(hh.getText().toString()),Integer.parseInt(mm.getText().toString()));
                 s.dialog.dismiss();onSelect.accept(result);
-            }catch(RuntimeException e){s.fail("Введите часы от 0 до 23 и минуты от 0 до 59");}
+            }catch(RuntimeException e){s.fail(a.tr("Введите часы от 0 до 23 и минуты от 0 до 59"));}
         });
         s.show();
     }
@@ -133,22 +137,22 @@ final class Sheet {
         LocalDate source=LocalDate.parse(first.date);
         LocalDate tomorrow=source.plusDays(1);
         LocalDate initial=tomorrow.isBefore(LocalDate.now())?LocalDate.now():tomorrow;
-        Sheet s=new Sheet(a,single?"Перенести дело":"Перенести план дня");
+        Sheet s=new Sheet(a,single?a.tr("Перенести дело"):a.tr("Перенести план дня"));
         s.explain(single?first.title+"  ·  "+a.fmt(source,"d MMMM")+" "+first.time:
-            "Открытых дел: "+open.size()+". Время сохранится. Выполненные и отменённые останутся на месте.");
+            a.tr("Открытых дел: ")+open.size()+a.tr(". Время сохранится. Выполненные и отменённые останутся на месте."));
         LocalTime[] clock={single?editor.clock:null};
-        boolean[] untimed={single&&editor.noTime.isChecked()};
+        boolean[] untimed={single&&editor.noTime};
         TextView apply=a.button("",true,()->{});
-        Month calendar=new Month(a,initial,single?null:tomorrow,d->{s.error.setVisibility(View.GONE);apply.setText("Перенести на "+a.fmt(d,"d MMMM"));});
+        Month calendar=new Month(a,initial,single?null:tomorrow,d->{s.error.setVisibility(View.GONE);apply.setText(a.tr("Перенести на ")+a.fmt(d,"d MMMM"));});
         s.add(calendar);
         if(single){
-            LinearLayout row=a.box(true);a.fill(row,a.text("Начало",14,a.mut,true));
-            TextView time=a.button(untimed[0]?"Без времени":clock[0].toString(),false,()->{});
+            LinearLayout row=a.box(true);a.fill(row,a.text(a.tr("Начало"),14,a.mut,true));
+            TextView time=a.button(untimed[0]?a.tr("Без времени"):clock[0].toString(),false,()->{});
             a.hit(time,()->clock(a,clock[0],v->{s.error.setVisibility(View.GONE);clock[0]=v;untimed[0]=false;time.setText(v.toString());}));
             row.addView(time);s.add(row);
         }
-        s.body.addView(a.text("Причина переноса",14,a.ink,true));a.space(s.body,7);
-        EditText reason=input(a,"Что изменилось?");reason.setMaxLines(4);reason.setMinLines(2);reason.setGravity(Gravity.TOP|Gravity.START);
+        s.body.addView(a.text(a.tr("Причина переноса"),14,a.ink,true));a.space(s.body,7);
+        EditText reason=input(a,a.tr("Что изменилось?"));reason.setMaxLines(4);reason.setMinLines(2);reason.setGravity(Gravity.TOP|Gravity.START);
         reason.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence v,int start,int count,int after){}
             public void onTextChanged(CharSequence v,int start,int before,int count){}
@@ -157,15 +161,15 @@ final class Sheet {
             }
         });
         s.add(reason);s.body.addView(s.error);a.space(s.body,4);
-        apply.setText("Перенести на "+a.fmt(initial,"d MMMM"));
+        apply.setText(a.tr("Перенести на ")+a.fmt(initial,"d MMMM"));
         a.hit(apply,()->{
             String why=reason.getText().toString().trim();
-            if(why.isEmpty()){reason.requestFocus();s.fail("Напишите причину переноса");return;}
+            if(why.isEmpty()){reason.requestFocus();s.fail(a.tr("Напишите причину переноса"));return;}
             LocalDate dest=calendar.chosen;
             if(single){
                 String tm=untimed[0]?"":clock[0].format(DateTimeFormatter.ofPattern("HH:mm",Locale.US));
-                if(dest.equals(source)&&tm.equals(first.time)){s.fail("Измените дату или время");return;}
-                editor.d=dest;editor.clock=clock[0];editor.noTime.setChecked(untimed[0]);editor.noDate.setChecked(false);
+                if(dest.equals(source)&&tm.equals(first.time)){s.fail(a.tr("Измените дату или время"));return;}
+                editor.d=dest;editor.clock=clock[0];editor.noTime=untimed[0];editor.noDate=false;
                 editor.why.setText(why);editor.refresh();s.dialog.dismiss();editor.submit();
             }else{
                 for(Task t:open){

@@ -42,12 +42,12 @@ public class Alerts extends BroadcastReceiver {
             long fired=intent.getLongExtra("when",0);
             if(fired>0&&now>=fired&&now-fired<3600000&&p.getBoolean("alerts",true)){
                 NotificationManager nm=c.getSystemService(NotificationManager.class);
-                nm.createNotificationChannel(new NotificationChannel("tasks","Напоминания",NotificationManager.IMPORTANCE_HIGH));
+                nm.createNotificationChannel(new NotificationChannel("tasks",p.getBoolean("english",false)?"Reminders":"Напоминания",NotificationManager.IMPORTANCE_HIGH));
                 for(Task t:tasks){
                     if(!t.open()||t.at()==Long.MAX_VALUE||t.start!=0)continue;
                     long first=t.at()-60000L*p.getInt("lead",10);
                     if((first>=fired&&first<=now)||(p.getBoolean("twice",false)&&t.at()>=fired&&t.at()<=now)){
-                        Notification n=new Notification.Builder(c,"tasks").setContentTitle(t.title).setContentText(t.time+" · "+t.area)
+                        Notification n=new Notification.Builder(c,"tasks").setContentTitle(t.title).setContentText(t.time+" · "+(p.getBoolean("english",false)?Lang.areas(t.area):t.area))
                             .setSmallIcon(R.drawable.leaf).setContentIntent(launch(c)).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
                         try{nm.notify(t.id.hashCode(),n);}catch(SecurityException ignored){}
                     }

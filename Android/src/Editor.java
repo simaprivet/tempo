@@ -21,9 +21,12 @@ final class Editor {
     final Task old,t;
     final Dialog dialog;
     LinearLayout form;
-    EditText title,minutes,note,project,tags,repeatCount,why;
+    EditText title,note,project,tags,repeatCount,why;
     TextView date,time,files;
-    CheckBox noDate,noTime,strict;
+    LinearLayout shortcuts,lengths,extra,repeatOptions;
+    Runnable updateRepeat;
+    CheckBox strict;
+    boolean noDate,noTime;
     Choice priority,state,kind,repeat;
     LocalDate d;
     LocalTime clock;
@@ -31,7 +34,9 @@ final class Editor {
     Editor(Main activity,Task source){
         a=activity;old=source;t=source==null?new Task():new Task(source.json());
         if(source==null){
-            t.date=a.day.toString();t.area=a.filter;
+            t.date=(a.tab==1?a.day:LocalDate.now()).toString();t.area=a.filter;
+            t.minutes=a.prefs.getInt("defaultMinutes",30);
+            t.priority=a.prefs.getString("defaultPriority",Quick.priorities[0]);
             if(a.tab==2){
                 if(a.scope.equals("Входящие"))t.date="";
                 if(a.scope.equals("Привычки"))t.kind="Привычка";
@@ -58,104 +63,177 @@ final class Editor {
         String[] items;
         Choice(String[] options,String value){
             items=options;pos=Math.max(0,Arrays.asList(options).indexOf(value));
-            TextView control=a.button(items[pos]+"    ▾",false,()->{});
-            a.hit(control,()->Sheet.select(a,"Выберите вариант",items,pos,n->{pos=n;control.setText(items[pos]+"    ▾");}));
+            TextView control=a.button(a.tr(items[pos])+"   ▾",false,()->{});
+            a.hit(control,()->Sheet.select(a,a.tr("Выберите вариант"),a.translated(items),pos,n->{pos=n;control.setText(a.tr(items[pos])+"   ▾");if(this==repeat)updateRepeat.run();}));
             form.addView(control);
         }
         int getSelectedItemPosition(){return pos;}
         String getSelectedItem(){return items[pos];}
     }
     Choice spinner(String[] options,String value){return new Choice(options,value);}
+    LinearLayout card(LinearLayout parent){
+        LinearLayout l=a.panel(parent);
+        l.setBackground(a.bg(a.light?0xfffffbf4:0xff392f28,23));
+        a.pad(l,15,15);return l;
+    }
+    void fold(LinearLayout parent,String text,boolean expanded){
+        LinearLayout box=card(parent),row=a.box(true);box.addView(row);
+        a.fill(row,a.text(text,16,a.ink,true));TextView arrow=a.text("",18,a.accent,true);row.addView(arrow);
+        row.setMinimumHeight(a.dp(34));
+        LinearLayout content=a.box(false);box.addView(content);form=content;
+        Runnable paint=()->arrow.setText(content.getVisibility()==View.VISIBLE?"−":"＋");
+        content.setVisibility(expanded?View.VISIBLE:View.GONE);paint.run();
+        a.hit(row,()->{
+            content.setVisibility(content.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
+            paint.run();
+        });
+    }
+    void dates(){
+        shortcuts.removeAllViews();
+        LocalDate now=LocalDate.now();
+        for(int i=0;i<3;i++){
+            int n=i;boolean selected=n==2?noDate:!noDate&&d.equals(now.plusDays(n));
+            TextView v=a.button(new String[]{a.tr("Сегодня"),a.tr("Завтра"),a.tr("Входящие")}[i],selected,()->{
+                if(n<2)d=now.plusDays(n);
+                if(n==2)noTime=true;
+                noDate=n==2;refresh();
+            });
+            v.setTextSize(13);a.pad(v,2,7);if(i>0)a.gap(shortcuts,6);a.fill(shortcuts,v);
+        }
+    }
+    void lengths(){
+        lengths.removeAllViews();
+        for(int n:new int[]{15,30,60,-1}){
+            boolean custom=t.minutes!=15&&t.minutes!=30&&t.minutes!=60;
+            String name=n>0?Quick.length(a,n):custom?Quick.length(a,t.minutes):a.tr("Другое");
+            TextView v=a.button(name,n==t.minutes||n<0&&custom,()->{
+                if(n<0)Quick.duration(a,t.minutes,m->{t.minutes=m;lengths();});
+                else{t.minutes=n;lengths();}
+            });
+            a.pad(v,2,6);v.setTextSize(13);
+            if(n!=15)a.gap(lengths,5);
+            lengths.addView(v,new LinearLayout.LayoutParams(0,WRAP_CONTENT,n<0?1.38f:1f));
+        }
+    }
     void show(){
         a.edgeToEdge(dialog.getWindow());
         LinearLayout shell=a.box(false);shell.setBackgroundColor(a.base);
         shell.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         LinearLayout bar=a.box(true);a.pad(bar,10,9);
-        bar.addView(a.button("Отмена",false,dialog::dismiss));
-        TextView heading=a.text(old==null?"Новое дело":"Детали",17,a.ink,true);heading.setGravity(Gravity.CENTER);a.fill(bar,heading);
-        bar.addView(a.button("Сохранить",true,this::submit));shell.addView(bar);
+        bar.addView(a.button(a.tr("Отмена"),false,dialog::dismiss));
+        TextView heading=a.text(old==null?a.tr("Новое дело"):a.tr("Детали"),19,a.ink,true);heading.setMaxLines(1);heading.setAutoSizeTextTypeUniformWithConfiguration(13,19,1,android.util.TypedValue.COMPLEX_UNIT_SP);heading.setGravity(Gravity.CENTER);a.fill(bar,heading);
+        TextView save=a.button(a.tr("Сохранить"),true,this::submit);bar.addView(save);shell.addView(bar);
         ScrollView scroll=new ScrollView(a);shell.addView(scroll,new LinearLayout.LayoutParams(MATCH_PARENT,0,1));
-        form=a.box(false);a.pad(form,18,14);scroll.addView(form);
-        title=field(t.title,"Название",false);
+        LinearLayout root=a.box(false);a.pad(root,15,9);scroll.addView(root);
+        form=card(root);
+        title=field(t.title,a.tr("Название дела"),false);
+        title.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);title.setBackground(null);title.setTextSize(21);title.setTypeface(Typeface.DEFAULT_BOLD);
+        a.pad(title,3,6);
+        if(old==null){
+            title.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+            title.setOnEditorActionListener((v,id,e)->{
+                if(id!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;
+                submit();return true;
+            });
+            title.addTextChangedListener(new TextWatcher(){
+                public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+                public void onTextChanged(CharSequence s,int start,int before,int count){}
+                public void afterTextChanged(Editable s){
+                    boolean ready=!value(title).isEmpty();
+                    save.setEnabled(ready);save.setTextColor(ready?a.on:a.mut);
+                    save.setBackground(a.bg(ready?a.accent:(a.light?0xffe6e3dd:0xff443f3b),16));
+                }
+            });
+            title.setText("");
+        }
         if(t.trash){
-            label("В корзине");form.addView(a.button("Восстановить",true,()->{old.trash=false;finish();}));
-            a.space(form,10);form.addView(a.button("Удалить навсегда",false,()->a.ask("Удалить запись?","Восстановление будет невозможно.",()->{a.tasks.remove(old);finish();})));
+            label(a.tr("В корзине"));form.addView(a.button(a.tr("Восстановить"),true,()->{old.trash=false;finish();}));
+            a.space(form,10);form.addView(a.button(a.tr("Удалить навсегда"),false,()->a.ask(a.tr("Удалить запись?"),a.tr("Восстановление будет невозможно."),()->{a.tasks.remove(old);finish();})));
             bar.getChildAt(2).setVisibility(View.GONE);
             dialog.setContentView(shell);dialog.show();return;
         }
         if(old!=null&&old.open()){
             a.space(form,10);
-            form.addView(a.button((old.start>0?"Пауза  ·  ":"▷   Начать  ·  ")+a.duration(old.elapsed()),false,()->{dialog.dismiss();a.timerStart(old);}));
+            form.addView(a.button((old.start>0?a.tr("Пауза  ·  "):a.tr("▷   Начать  ·  "))+a.duration(old.elapsed()),false,()->{dialog.dismiss();a.timerStart(old);}));
         }
         if(old!=null&&old.open()&&!old.date.isEmpty()){
             a.space(form,10);
-            form.addView(a.button("Перенести дело",false,()->Sheet.move(a,Collections.singletonList(old),this)));
+            form.addView(a.button(a.tr("Перенести дело"),false,()->Sheet.move(a,Collections.singletonList(old),this)));
         }
-        a.space(form,15);
+        a.space(form,6);a.line(form);a.space(form,14);
+        shortcuts=a.box(true);form.addView(shortcuts);a.space(form,14);
         LinearLayout captions=a.box(true);form.addView(captions);
-        a.fill(captions,a.text("Дата",13,a.mut,true));a.gap(captions,10);a.fill(captions,a.text("Начало",13,a.mut,true));a.space(form,7);
+        a.fill(captions,a.text(a.tr("Дата"),13,a.mut,true));a.gap(captions,10);a.fill(captions,a.text(a.tr("Начало"),13,a.mut,true));a.space(form,7);
         LinearLayout r=a.box(true);form.addView(r);
-        date=a.button("",false,()->Sheet.date(a,d,newDate->{d=newDate;noDate.setChecked(false);refresh();}));
-        time=a.button("",false,()->Sheet.clock(a,clock,v->{clock=v;noDate.setChecked(false);noTime.setChecked(false);refresh();}));
+        date=a.button("",false,()->Sheet.date(a,d,newDate->{d=newDate;noDate=false;refresh();}));
+        time=a.button("",false,()->Sheet.clock(a,clock,v->{clock=v;noDate=false;noTime=false;refresh();},()->{noTime=true;refresh();}));
         a.fill(r,date);a.gap(r,10);a.fill(r,time);
-        noDate=check("Без даты · во входящие",t.date.isEmpty());
-        noTime=check("Без времени",t.time.isEmpty());
-        strict=check("Строгий интервал",t.strict);
-        noDate.setOnCheckedChangeListener((b,v)->refresh());noTime.setOnCheckedChangeListener((b,v)->refresh());
-        if(old!=null)why=field("","Причина переноса",false);
+        noDate=t.date.isEmpty();noTime=t.time.isEmpty();
+        strict=check(a.tr("Строгий интервал"),t.strict);
+        if(old!=null)why=field("",a.tr("Причина переноса"),false);
         refresh();
-        label("Длительность, мин");minutes=field(""+t.minutes,"30",false);minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
-        label("Приоритет");priority=spinner(new String[]{"Обычный","Высокий","Низкий"},t.priority);
-        label("Сферы жизни");TextView areas=a.button(t.area.isEmpty()?"Выбрать":t.area,false,()->{});form.addView(areas);
+        label(a.tr("Длительность"));a.space(form,7);lengths=a.box(true);form.addView(lengths);lengths();
+        LinearLayout two=a.box(true);two.setGravity(Gravity.TOP);form.addView(two);
+        LinearLayout left=a.box(false),right=a.box(false);a.fill(two,left);a.gap(two,10);a.fill(two,right);
+        form=left;label(a.tr("Приоритет"));priority=spinner(Quick.priorities,t.priority);
+        form=right;label(a.tr("Сферы жизни"));TextView areas=a.button(t.area.isEmpty()?a.tr("Выбрать"):a.areaText(t.area),false,()->{});form.addView(areas);
         for(int i=0;i<chosen.length;i++)chosen[i]=t.belongs(Main.areas[i]);
         a.hit(areas,()->{
             boolean[] temp=chosen.clone();
-            Sheet sheet=new Sheet(a,"Сферы жизни");
+            Sheet sheet=new Sheet(a,a.tr("Сферы жизни"));
             for(int i=0;i<temp.length;i++){
-                int n=i;CheckBox b=new CheckBox(dialog.getContext());b.setText(Main.areas[i]);b.setTextColor(a.ink);
+                int n=i;CheckBox b=new CheckBox(dialog.getContext());b.setText(a.tr(Main.areas[i]));b.setTextColor(a.ink);
                 b.setMinHeight(a.dp(46));b.setButtonTintList(android.content.res.ColorStateList.valueOf(a.accent));
                 b.setChecked(temp[i]);b.setOnCheckedChangeListener((v,on)->temp[n]=on);sheet.body.addView(b);
             }
-            sheet.done("Применить",()->{
+            sheet.done(a.tr("Применить"),()->{
                 chosen=temp;ArrayList<String> l=new ArrayList<>();
                 for(int i=0;i<chosen.length;i++)if(chosen[i])l.add(Main.areas[i]);
-                t.area=String.join(", ",l);areas.setText(t.area.isEmpty()?"Выбрать":t.area);sheet.dialog.dismiss();
+                t.area=String.join(", ",l);areas.setText(t.area.isEmpty()?a.tr("Выбрать"):a.areaText(t.area));sheet.dialog.dismiss();
             });sheet.show();
         });
-        label("Тип");kind=spinner(Main.kinds,t.kind);
-        label("Статус");state=spinner(Main.status,t.status);
-        label("Проект · до 10 уровней");project=field(t.project,"Учёба / Курс / Раздел",false);
-        label("Теги");tags=field(t.tags,"Через запятую",false);
+        fold(root,a.tr("Ещё параметры"),old!=null||!t.kind.equals(Main.kinds[0]));
+        extra=form;
+        label(a.tr("Тип"));kind=spinner(Main.kinds,t.kind);
+        label(a.tr("Статус"));state=spinner(Main.status,t.status);
+        label(a.tr("Проект · до 10 уровней"));project=field(t.project,a.tr("Учёба / Курс / Раздел"),false);
+        label(a.tr("Теги"));tags=field(t.tags,a.tr("Через запятую"),false);
         if(old==null){
-            label("Повторять");
-            repeat=spinner(new String[]{"Один раз","Ежедневно","Через день","Еженедельно","Раз в 2 недели","Ежемесячно","Последний такой день недели месяца"},"");
-            label("Всего вхождений, включая первое");
-            repeatCount=field("7","От 2 до 365",false);repeatCount.setInputType(InputType.TYPE_CLASS_NUMBER);
-        }else if(!t.series.isEmpty())label("Изменения затронут только это вхождение");
-        label("Заметка · Markdown");note=field(t.note,"Текст, ссылка или [[Название дела]] на отдельной строке",true);
-        a.space(form,10);form.addView(a.button("Предпросмотр",false,()->Notes.preview(a,value(note))));
+            label(a.tr("Повторять"));
+            repeat=spinner(new String[]{a.tr("Один раз"),a.tr("Ежедневно"),a.tr("Через день"),a.tr("Еженедельно"),a.tr("Раз в 2 недели"),a.tr("Ежемесячно"),a.tr("Последний такой день недели месяца")},"");
+            repeatOptions=a.box(false);form.addView(repeatOptions);form=repeatOptions;
+            updateRepeat=()->repeatOptions.setVisibility(repeat.pos==0?View.GONE:View.VISIBLE);
+            updateRepeat.run();label(a.tr("Всего вхождений, включая первое"));
+            repeatCount=field("7",a.tr("От 2 до 365"),false);repeatCount.setInputType(InputType.TYPE_CLASS_NUMBER);
+        }else if(!t.series.isEmpty())label(a.tr("Изменения затронут только это вхождение"));
+        fold(root,a.tr("Заметка и файлы"),!t.note.isEmpty()||!t.files.isEmpty()||t.kind.equals(Main.kinds[3]));
+        label(a.tr("Заметка · Markdown"));note=field(t.note,a.tr("Текст, ссылка или [[Название дела]] на отдельной строке"),true);
+        a.space(form,10);form.addView(a.button(a.tr("Предпросмотр"),false,()->Notes.preview(a,value(note))));
         a.space(form,10);files=a.text("",14,a.mut,false);form.addView(files);refreshFiles();
-        form.addView(a.button("Прикрепить файл",false,()->{
+        form.addView(a.button(a.tr("Прикрепить файл"),false,()->{
             Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
             a.startActivityForResult(i,31);
         }));
+        form=root;
         if(old!=null){
-            if(!t.history.isEmpty())label("Переносы\n"+t.history);
-            a.space(form,10);form.addView(a.button("Повторить как новое дело",false,()->{a.tasks.add(old.copy(a.day.toString()));finish();}));
-            a.space(form,14);TextView trash=a.button("В корзину",false,()->{old.stop(old.start>0?Main.status[2]:old.status);old.trash=true;finish();});trash.setTextColor(a.clay);form.addView(trash);
+            if(!t.history.isEmpty())label(a.tr("Переносы\n")+t.history);
+            a.space(form,10);form.addView(a.button(a.tr("Повторить как новое дело"),false,()->{a.tasks.add(old.copy(a.day.toString()));finish();}));
+            a.space(form,14);TextView trash=a.button(a.tr("В корзину"),false,()->{old.stop(old.start>0?Main.status[2]:old.status);old.trash=true;finish();});trash.setTextColor(a.clay);form.addView(trash);
         }
         a.space(form,32);dialog.setContentView(shell);
-        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        if(old==null)title.requestFocus();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|
+            (old==null?WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE:WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN));
         dialog.show();shell.setTranslationY(a.dp(60));shell.setAlpha(.2f);shell.animate().translationY(0).alpha(1).setDuration(220).start();
     }
     void refreshFiles(){
-        files.setVisibility(t.files.isEmpty()?View.GONE:View.VISIBLE);a.pad(files,4,14);files.setText(t.files.isEmpty()?"":"Открыть вложение ↗");
+        files.setVisibility(t.files.isEmpty()?View.GONE:View.VISIBLE);a.pad(files,4,14);files.setText(t.files.isEmpty()?"":a.tr("Открыть вложение ↗"));
         a.hit(files,()->{
             if(t.files.isEmpty())return;
             String[] u=t.files.split("\n");
-            Sheet.select(a,"Открыть файл",u,-1,i->{
+            Sheet.select(a,a.tr("Открыть файл"),u,-1,i->{
                 try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u[i])).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
-                catch(Exception e){a.toast("Не удалось открыть файл");}
+                catch(Exception e){a.toast(a.tr("Не удалось открыть файл"));}
             });
         });
     }
@@ -164,34 +242,33 @@ final class Editor {
         try{
             a.getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);
             t.files+=(t.files.isEmpty()?"":"\n")+u;refreshFiles();
-        }catch(Exception e){a.toast("Нет постоянного доступа к файлу");}
+        }catch(Exception e){a.toast(a.tr("Нет постоянного доступа к файлу"));}
     }
-    String dateValue(){return noDate.isChecked()?"":d.toString();}
-    String timeValue(){return noDate.isChecked()||noTime.isChecked()?"":clock.format(DateTimeFormatter.ofPattern("HH:mm",Locale.US));}
+    String dateValue(){return noDate?"":d.toString();}
+    String timeValue(){return noDate||noTime?"":clock.format(DateTimeFormatter.ofPattern("HH:mm",Locale.US));}
     boolean shifted(){return old!=null&&!old.date.isEmpty()&&(!old.date.equals(dateValue())||(!old.time.isEmpty()&&!old.time.equals(timeValue())));}
     void refresh(){
-        date.setText(noDate.isChecked()?"Выбрать дату":a.fmt(d,"d MMM yyyy"));
-        time.setText(timeValue().isEmpty()?"Указать время":timeValue());
-        noTime.setEnabled(!noDate.isChecked());strict.setEnabled(!timeValue().isEmpty());
+        dates();
+        date.setText(noDate?a.tr("Выбрать дату"):a.fmt(d,"d MMM yyyy"));
+        time.setText(timeValue().isEmpty()?a.tr("Без времени"):timeValue());
+        time.setEnabled(!noDate);time.setAlpha(time.isEnabled()?1f:.5f);
+        strict.setVisibility(timeValue().isEmpty()?View.GONE:View.VISIBLE);
+        strict.setEnabled(!timeValue().isEmpty());
         if(why!=null)why.setVisibility(shifted()?View.VISIBLE:View.GONE);
     }
     String value(EditText v){return v.getText().toString().trim();}
     void submit(){
-        if(value(title).isEmpty()){title.setError("Введите название");title.requestFocus();return;}
+        if(value(title).isEmpty()){title.setError(a.tr("Введите название"));title.requestFocus();return;}
         int count=1,rule=repeat==null?0:repeat.getSelectedItemPosition();
-        try{
-            t.minutes=Integer.parseInt(value(minutes));
-            if(t.minutes<0||t.minutes>1440)throw new NumberFormatException();
-        }catch(Exception e){a.toast("Длительность от 0 до 1440 минут");return;}
-        if(value(project).split("/").length>10){a.toast("В проекте допустимо до 10 уровней");return;}
+        if(value(project).split("/").length>10){if(extra.getVisibility()!=View.VISIBLE)((ViewGroup)extra.getParent()).getChildAt(0).performClick();project.requestFocus();a.toast(a.tr("В проекте допустимо до 10 уровней"));return;}
         if(rule>0){
-            if(dateValue().isEmpty()){a.toast("Для повторения нужна дата");return;}
+            if(dateValue().isEmpty()){a.toast(a.tr("Для повторения нужна дата"));return;}
             try{count=Integer.parseInt(value(repeatCount));}catch(Exception e){count=0;}
-            if(count<2||count>365){a.toast("Укажите от 2 до 365 вхождений");return;}
+            if(count<2||count>365){if(extra.getVisibility()!=View.VISIBLE)((ViewGroup)extra.getParent()).getChildAt(0).performClick();repeatCount.requestFocus();a.toast(a.tr("Укажите от 2 до 365 вхождений"));return;}
             t.series=UUID.randomUUID().toString();
         }
         if(shifted()){
-            if(value(why).isEmpty()){why.setError("Укажите причину");why.requestFocus();a.toast("Укажите причину переноса");return;}
+            if(value(why).isEmpty()){why.setError(a.tr("Укажите причину"));why.requestFocus();a.toast(a.tr("Укажите причину переноса"));return;}
             if(t.start>0){t.stop(Main.status[2]);state.pos=2;}
             t.move(dateValue(),timeValue(),value(why));
         }else{t.date=dateValue();t.time=timeValue();}
