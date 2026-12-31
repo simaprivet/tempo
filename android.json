@@ -1,9 +1,9 @@
 {
-  "version": "0.6.7",
-  "stableVersion": "0.6.1",
-  "code": 607,
-  "size": 123484,
-  "sha256": "63854c1bad15a1f548d6c7e84f6f96261498a4406d867318607d778f72c37a79",
-  "notes": "Сохраняйте шаблоны дел, дней, недель и проектов в «Планах». Перед добавлением можно изменить время, убрать лишние дела и проверить пересечения.",
-  "notes_en": "Save task, day, week and project templates in Plans. Adjust times, skip entries and review schedule conflicts before adding."
+  "version": "0.7.0",
+  "stableVersion": "0.7.0",
+  "code": 700,
+  "size": 123483,
+  "sha256": "f227dd3c23bb5353cf34697916d096eceb65bd6ff8c1d076c2705658b38f3fdb",
+  "notes": "Стабильная версия для Android. Возврат перенесённых дел, серии выполнения, резервные копии, теги, предпросмотр оформления, вложенные проекты, подзадачи и шаблоны расписаний с проверкой пересечений.",
+  "notes_en": "Stable Android release with rescheduling undo, streaks, backups, tags, appearance preview, nested projects, subtasks and schedule templates with conflict checks."
 }
