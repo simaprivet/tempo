@@ -1,8 +1,8 @@
 {
-  "version": "0.6.0",
-  "code": 600,
+  "version": "0.6.1",
+  "code": 601,
   "size": 94812,
-  "sha256": "48ec7fd953ba46f7e298ac528a39d41f59dd130ceab729e89f246ad7432bef3e",
-  "notes": "Чтобы добавить дело, достаточно названия. Выберите сегодня, завтра или входящие, задайте длительность в часах и минутах. В настройках можно изменить начальную длительность, приоритет и язык интерфейса. Добавлен английский.",
-  "notes_en": "Create a task with just a title. Pick today, tomorrow or the inbox and set a duration in hours and minutes. Choose default duration, priority and interface language in Settings. English is now available."
+  "sha256": "1f01014b2c431db221376ba52ac1747f02c64b81d54e8cbfc1507bf529a5be64",
+  "notes": "Перенос дела можно отменить кнопкой «Вернуть на …» в деталях. Проверка обновлений теперь показывает результат без всплывающего окна. Нажмите «Обновить до …», чтобы открыть описание выпуска и перейти к загрузке.",
+  "notes_en": "Use Move back to in task details to undo a move. Checking for updates now shows the result inline. Tap Update to open the release notes and download options."
 }

@@ -160,6 +160,13 @@ final class Editor {
             a.space(form,10);
             form.addView(a.button(a.tr("Перенести дело"),false,()->Sheet.move(a,Collections.singletonList(old),this)));
         }
+        Task.Slot previous=t.previous();
+        if(old!=null&&previous!=null){
+            a.space(form,10);
+            String when=a.fmt(previous.day,"d MMM yyyy")+"  ·  "+(previous.time.isEmpty()?a.tr("Без времени"):previous.time);
+            TextView back=a.button(a.tr("Вернуть на ")+when,false,()->submit(previous));
+            back.setTextColor(a.accent);form.addView(back);
+        }
         a.space(form,6);a.line(form);a.space(form,14);
         shortcuts=a.box(true);form.addView(shortcuts);a.space(form,14);
         LinearLayout captions=a.box(true);form.addView(captions);
@@ -257,7 +264,8 @@ final class Editor {
         if(why!=null)why.setVisibility(shifted()?View.VISIBLE:View.GONE);
     }
     String value(EditText v){return v.getText().toString().trim();}
-    void submit(){
+    void submit(){submit(null);}
+    void submit(Task.Slot restore){
         if(value(title).isEmpty()){title.setError(a.tr("Введите название"));title.requestFocus();return;}
         int count=1,rule=repeat==null?0:repeat.getSelectedItemPosition();
         if(value(project).split("/").length>10){if(extra.getVisibility()!=View.VISIBLE)((ViewGroup)extra.getParent()).getChildAt(0).performClick();project.requestFocus();a.toast(a.tr("В проекте допустимо до 10 уровней"));return;}
@@ -267,12 +275,15 @@ final class Editor {
             if(count<2||count>365){if(extra.getVisibility()!=View.VISIBLE)((ViewGroup)extra.getParent()).getChildAt(0).performClick();repeatCount.requestFocus();a.toast(a.tr("Укажите от 2 до 365 вхождений"));return;}
             t.series=UUID.randomUUID().toString();
         }
-        if(shifted()){
+        if(restore!=null){
+            t.undoMove(restore);
+            d=restore.day;
+        }else if(shifted()){
             if(value(why).isEmpty()){why.setError(a.tr("Укажите причину"));why.requestFocus();a.toast(a.tr("Укажите причину переноса"));return;}
             if(t.start>0){t.stop(Main.status[2]);state.pos=2;}
             t.move(dateValue(),timeValue(),value(why));
         }else{t.date=dateValue();t.time=timeValue();}
-        t.title=value(title);t.note=value(note);t.tags=value(tags);t.project=value(project);t.strict=strict.isEnabled()&&strict.isChecked();
+        t.title=value(title);t.note=value(note);t.tags=value(tags);t.project=value(project);if(restore==null)t.strict=strict.isEnabled()&&strict.isChecked();
         t.priority=(String)priority.getSelectedItem();t.kind=(String)kind.getSelectedItem();t.status=(String)state.getSelectedItem();
         if(t.start>0&&!t.status.equals(Main.status[1]))t.stop(t.status);
         if(!t.done())t.completedOn="";
@@ -283,7 +294,7 @@ final class Editor {
             for(int i=1;i<count;i++)a.tasks.add(t.copy(Task.repeat(d,rule,i).toString()));
         }
         if(t.date.isEmpty()){a.tab=2;a.scope="Входящие";a.filter="";}
-        else if(a.tab==1||!t.date.equals(a.today)){a.day=d;a.tab=1;a.filter="";}
+        else if(restore!=null||a.tab==1||!t.date.equals(a.today)){a.day=d;a.tab=1;a.filter="";}
         finish();
     }
     void finish(){dialog.dismiss();a.changed();}

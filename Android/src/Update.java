@@ -13,8 +13,8 @@ import java.security.*;
 import org.json.*;
 
 final class Update {
-    static final String VERSION="0.6.0";
-    static final int CODE=600;
+    static final String VERSION="0.6.1";
+    static final int CODE=601;
     static final String BASE="https://raw.githubusercontent.com/simaprivet/tempo/";
     final Main a;
     TextView label,action;
@@ -64,7 +64,7 @@ final class Update {
                     if(a.isDestroyed())return;
                     meta=r;busy=false;a.prefs.edit().putLong("checked",System.currentTimeMillis()).apply();
                     status=available()?a.tr("Доступна новая версия"):a.tr("Установлена последняя версия");paint();
-                    if(available()){if(manual)offer();else if(a.tab==0)a.render(0,true);}
+                    if(available()&&a.tab==0)a.render(0,true);
                 });
             }catch(Exception e){a.runOnUiThread(()->{status=a.tr("Не удалось проверить. Повторите позже.");busy=false;paint();});}
         }).start();

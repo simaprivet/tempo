@@ -267,6 +267,7 @@ final class Lang {
             case "Не более 24 часов. Минуты от 0 до 59.": return "Up to 24 hours. Enter 0 to 59 minutes.";
             case "Длительность  ·  ": return "Duration  ·  ";
             case "Приоритет  ·  ": return "Priority  ·  ";
+            case "Вернуть на ": return "Move back to ";
             default: return key;
         }
     }
