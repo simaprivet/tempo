@@ -130,6 +130,8 @@ public class Main extends Activity {
     }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if((request==Backup.CREATE||request==Backup.OPEN)&&result==RESULT_OK&&data!=null&&data.getData()!=null)
+            new Backup(this).process(request,data.getData());
         if(request==43&&result==RESULT_OK&&data!=null&&data.getData()!=null)Profile.load(this,data.getData());
         if(request==31&&result==RESULT_OK&&editor!=null&&data!=null)editor.attached(data.getData());
     }
@@ -629,6 +631,7 @@ public class Main extends Activity {
             labelInterval(l,tr("Фокус"),"focus",new int[]{15,25,40,50},25);
             labelInterval(l,tr("Отдых"),"rest",new int[]{5,10,15},5);
         }
+        new Backup(this).settings(panel(page));
         caption(page,tr("Данные хранятся на этом устройстве"));
         l=panel(page);caption(l,tr("Обновления"));update.attach(l);
         toggle(l,tr("Проверять при запуске"),"autocheck",true);

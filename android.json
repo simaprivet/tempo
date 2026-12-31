@@ -1,9 +1,9 @@
 {
-  "version": "0.6.3",
+  "version": "0.6.4",
   "stableVersion": "0.6.1",
-  "code": 603,
-  "size": 94811,
-  "sha256": "d9d9a4dbf854329662c32cf25be3cfde78ad5dd232186d51d3cebe9e747572d4",
-  "notes": "Один огонёк за выполненные дела. Серый — день ещё не засчитан, оранжевый — засчитан. После пропуска огонёк синий. Завершите дело, чтобы сохранить серию без прибавки.",
-  "notes_en": "One task streak. Grey means no tasks completed today. Orange means the day counts. After a missed day, a blue flame lets you recover your streak without adding a point."
+  "code": 604,
+  "size": 103004,
+  "sha256": "8b5c223a5cd47b7b45a1969ff7b3bb056c6c998539b3e89889ba39c594f2ac6f",
+  "notes": "В настройках можно сохранить дела, заметки, профиль и вложения в ZIP и проверить копию перед восстановлением.",
+  "notes_en": "Back up entries, notes, profile and attachments to a ZIP file in Settings. Review the backup before restoring."
 }
