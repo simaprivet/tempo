@@ -21,7 +21,7 @@ final class Editor {
     final Task old,t;
     final Dialog dialog;
     LinearLayout form;
-    EditText title,note,project,tags,repeatCount,why;
+    EditText title,note,project,tags,repeatCount;
     TextView date,time,files;
     LinearLayout shortcuts,lengths,extra,repeatOptions;
     Runnable updateRepeat;
@@ -177,7 +177,6 @@ final class Editor {
         a.fill(r,date);a.gap(r,10);a.fill(r,time);
         noDate=t.date.isEmpty();noTime=t.time.isEmpty();
         strict=check(a.tr("Строгий интервал"),t.strict);
-        if(old!=null)why=field("",a.tr("Причина переноса"),false);
         refresh();
         label(a.tr("Длительность"));a.space(form,7);lengths=a.box(true);form.addView(lengths);lengths();
         LinearLayout two=a.box(true);two.setGravity(Gravity.TOP);form.addView(two);
@@ -261,7 +260,6 @@ final class Editor {
         time.setEnabled(!noDate);time.setAlpha(time.isEnabled()?1f:.5f);
         strict.setVisibility(timeValue().isEmpty()?View.GONE:View.VISIBLE);
         strict.setEnabled(!timeValue().isEmpty());
-        if(why!=null)why.setVisibility(shifted()?View.VISIBLE:View.GONE);
     }
     String value(EditText v){return v.getText().toString().trim();}
     void submit(){submit(null);}
@@ -279,9 +277,8 @@ final class Editor {
             t.undoMove(restore);
             d=restore.day;
         }else if(shifted()){
-            if(value(why).isEmpty()){why.setError(a.tr("Укажите причину"));why.requestFocus();a.toast(a.tr("Укажите причину переноса"));return;}
             if(t.start>0){t.stop(Main.status[2]);state.pos=2;}
-            t.move(dateValue(),timeValue(),value(why));
+            t.move(dateValue(),timeValue());
         }else{t.date=dateValue();t.time=timeValue();}
         t.title=value(title);t.note=value(note);t.tags=value(tags);t.project=value(project);if(restore==null)t.strict=strict.isEnabled()&&strict.isChecked();
         t.priority=(String)priority.getSelectedItem();t.kind=(String)kind.getSelectedItem();t.status=(String)state.getSelectedItem();

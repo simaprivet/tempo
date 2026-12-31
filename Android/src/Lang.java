@@ -131,7 +131,6 @@ final class Lang {
             case "Начало": return "Start";
             case "Без даты · во входящие": return "No date · send to inbox";
             case "Строгий интервал": return "Fixed time slot";
-            case "Причина переноса": return "Reason for moving";
             case "Длительность, мин": return "Duration, min";
             case "Приоритет": return "Priority";
             case "Обычный": return "Normal";
@@ -174,8 +173,6 @@ final class Lang {
             case "В проекте допустимо до 10 уровней": return "Use up to 10 project levels";
             case "Для повторения нужна дата": return "A date is required for repeats";
             case "Укажите от 2 до 365 вхождений": return "Enter 2 to 365 occurrences";
-            case "Укажите причину": return "Enter a reason";
-            case "Укажите причину переноса": return "Enter a reason for moving";
             case "Закрыть": return "Close";
             case "Выберите дату": return "Choose a date";
             case "Время начала": return "Start time";
@@ -185,8 +182,6 @@ final class Lang {
             case "Открытых дел: ": return "Open tasks: ";
             case ". Время сохранится. Выполненные и отменённые останутся на месте.": return ". Start times will stay the same. Completed and cancelled tasks will not move.";
             case "Перенести на ": return "Move to ";
-            case "Что изменилось?": return "What changed?";
-            case "Напишите причину переноса": return "Enter a reason for moving";
             case "Измените дату или время": return "Change the date or time";
             case "Мой профиль": return "My profile";
             case "Активность и статистика": return "Activity and stats";

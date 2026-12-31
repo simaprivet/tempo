@@ -1,9 +1,9 @@
 {
-  "version": "0.6.1",
+  "version": "0.6.2",
   "stableVersion": "0.6.1",
-  "code": 601,
-  "size": 94812,
-  "sha256": "1f01014b2c431db221376ba52ac1747f02c64b81d54e8cbfc1507bf529a5be64",
-  "notes": "Перенос дела можно отменить кнопкой «Вернуть на …» в деталях. Проверка обновлений теперь показывает результат без всплывающего окна. Нажмите «Обновить до …», чтобы открыть описание выпуска и перейти к загрузке.",
-  "notes_en": "Use Move back to in task details to undo a move. Checking for updates now shows the result inline. Tap Update to open the release notes and download options."
+  "code": 602,
+  "size": 94811,
+  "sha256": "eeccf340085f7c935b7110a4799bfd0e8056e2f15e0ed88ebee313cad406775b",
+  "notes": "Переносите отдельные дела и весь план дня без указания причины. История дат и возврат на прежнее время сохранены.",
+  "notes_en": "Move tasks or a full day's plan without entering a reason. Move history and undo remain available."
 }

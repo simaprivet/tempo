@@ -79,9 +79,9 @@ final class Task {
         history+=LocalDate.now()+"  ·  ↶ "+date+" "+time+" → "+slot.day+" "+slot.time+"\n";
         date=slot.day.toString();time=slot.time;strict=slot.strict;
     }
-    void move(String d,String t,String why){
+    void move(String d,String t){
         remember(date,time,strict);
-        history+=LocalDate.now()+"  ·  "+date+" "+time+" → "+d+" "+t+"  ·  "+why+"\n";
+        history+=LocalDate.now()+"  ·  "+date+" "+time+" → "+d+" "+t+"\n";
         date=d;time=t;
     }
     Task copy(String d){

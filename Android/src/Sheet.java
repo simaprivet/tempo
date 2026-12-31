@@ -151,30 +151,19 @@ final class Sheet {
             a.hit(time,()->clock(a,clock[0],v->{s.error.setVisibility(View.GONE);clock[0]=v;untimed[0]=false;time.setText(v.toString());}));
             row.addView(time);s.add(row);
         }
-        s.body.addView(a.text(a.tr("Причина переноса"),14,a.ink,true));a.space(s.body,7);
-        EditText reason=input(a,a.tr("Что изменилось?"));reason.setMaxLines(4);reason.setMinLines(2);reason.setGravity(Gravity.TOP|Gravity.START);
-        reason.addTextChangedListener(new TextWatcher(){
-            public void beforeTextChanged(CharSequence v,int start,int count,int after){}
-            public void onTextChanged(CharSequence v,int start,int before,int count){}
-            public void afterTextChanged(Editable v){
-                if(!v.toString().trim().isEmpty())s.error.setVisibility(View.GONE);
-            }
-        });
-        s.add(reason);s.body.addView(s.error);a.space(s.body,4);
+        s.body.addView(s.error);a.space(s.body,4);
         apply.setText(a.tr("Перенести на ")+a.fmt(initial,"d MMMM"));
         a.hit(apply,()->{
-            String why=reason.getText().toString().trim();
-            if(why.isEmpty()){reason.requestFocus();s.fail(a.tr("Напишите причину переноса"));return;}
             LocalDate dest=calendar.chosen;
             if(single){
                 String tm=untimed[0]?"":clock[0].format(DateTimeFormatter.ofPattern("HH:mm",Locale.US));
                 if(dest.equals(source)&&tm.equals(first.time)){s.fail(a.tr("Измените дату или время"));return;}
                 editor.d=dest;editor.clock=clock[0];editor.noTime=untimed[0];editor.noDate=false;
-                editor.why.setText(why);editor.refresh();s.dialog.dismiss();editor.submit();
+                editor.refresh();s.dialog.dismiss();editor.submit();
             }else{
                 for(Task t:open){
                     if(t.start>0)t.stop(Main.status[2]);
-                    t.move(dest.toString(),t.time,why);
+                    t.move(dest.toString(),t.time);
                 }
                 s.dialog.dismiss();a.changed();
             }
