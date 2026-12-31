@@ -31,36 +31,50 @@ final class Profile {
         a.space(host,9);a.line(host);a.space(host,9);streaks(a,host);
     }
 
-    static boolean visit(Main a){
-        LocalDate now=LocalDate.now();
-        String last=a.prefs.getString("lastVisit","");
-        if(now.toString().equals(last))return false;
-        int n=now.minusDays(1).toString().equals(last)?a.prefs.getInt("visits",0)+1:1;
-        a.prefs.edit().putString("lastVisit",now.toString()).putInt("visits",n).apply();
-        return true;
-    }
-
     static void streaks(Main a,LinearLayout host){
-        Set<String> days=a.tasks.stream().filter(t->t.done()&&!t.trash&&!t.completedOn.isEmpty())
-            .map(t->t.completedOn).collect(Collectors.toSet());
-        LocalDate d=LocalDate.now();
-        if(!days.contains(d.toString()))d=d.minusDays(1);
-        int n=0;
-        while(days.contains(d.toString())){n++;d=d.minusDays(1);}
-        LinearLayout row=a.box(true);
-        streak(a,row,a.tr("Входы"),a.prefs.getInt("visits",1));
-        streak(a,row,a.tr("Выполнение"),n);host.addView(row);
-    }
-
-    static void streak(Main a,LinearLayout row,String title,int days){
-        LinearLayout col=a.box(false),top=a.box(true);
+        LinearLayout row=a.box(true),info=a.box(false);
         ImageView flame=new ImageView(a);
-        flame.setImageDrawable(new Glyph("M12 22 Q4 22 4 15 Q4 11 8 8 Q8 12 10 12 Q14 8 12 2 Q21 9 20 15 Q19 22 12 22 Z M12 22 Q7 19 13 14 Q17 19 12 22",days>0?a.clay:a.mut));
-        top.addView(flame,a.dp(19),a.dp(19));a.gap(top,5);
-        int u=days%10;
-        String unit=a.english?(days==1?"day":"days"):days%100>=11&&days%100<=14?a.tr("дней"):u==1?a.tr("день"):u>=2&&u<=4?a.tr("дня"):a.tr("дней");
-        top.addView(a.text(days+" "+unit,15,days>0?a.ink:a.mut,true));
-        col.addView(top);a.space(col,4);col.addView(a.text(title+a.tr(" подряд"),12,a.mut,false));a.fill(row,col);
+        row.addView(flame,a.dp(39),a.dp(39));a.gap(row,10);
+        TextView title=a.text("",16,a.ink,true),hint=a.text("",13,a.mut,false);
+        info.addView(title);a.space(info,3);info.addView(hint);a.fill(row,info);
+        host.addView(row);
+        Runnable refresh=new Runnable(){
+            public void run(){
+                LocalDate now=LocalDate.now();
+                Set<String> days=a.tasks.stream().filter(t->t.done()&&!t.trash&&!t.completedOn.isEmpty())
+                    .map(t->t.completedOn).collect(Collectors.toSet());
+                Streak value=Streak.at(days,now);
+                int n=value.count,u=n%10;
+                String unit=a.english?(n==1?"day":"days"):n%100>=11&&n%100<=14?"дней":u==1?"день":u>=2&&u<=4?"дня":"дней";
+                title.setText(a.tr("Серия  ·  ")+n+" "+unit);
+                int color;
+                switch(value.state){
+                    case AT_RISK:
+                        color=a.light?0xff416798:0xff9cbde7;
+                        hint.setText(a.tr("Завершите дело сегодня, чтобы сохранить серию."));break;
+                    case RECOVERED:
+                        color=a.light?0xffb4531b:0xfff3a268;
+                        hint.setText(a.tr("Серия восстановлена. Счётчик сохранён."));break;
+                    case EARNED:
+                        color=a.light?0xffb4531b:0xfff3a268;
+                        hint.setText(a.tr("Сегодня засчитано  ·  +1"));break;
+                    default:
+                        color=a.light?0xff737372:0xffbbb8b4;
+                        hint.setText(a.tr("Завершите одно дело сегодня."));
+                }
+                flame.setBackground(a.bg(a.withAlpha(color,.14f),24));a.pad(flame,7,7);
+                flame.setImageDrawable(new Glyph("M12 22 Q4 22 4 15 Q4 11 8 8 Q8 12 10 12 Q14 8 12 2 Q21 9 20 15 Q19 22 12 22 Z M12 22 Q7 19 13 14 Q17 19 12 22",color));
+                if(row.isAttachedToWindow()){
+                    long midnight=now.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+                    row.postDelayed(this,Math.max(1000,midnight-System.currentTimeMillis()));
+                }
+            }
+        };
+        row.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View v){refresh.run();}
+            public void onViewDetachedFromWindow(View v){v.removeCallbacks(refresh);}
+        });
+        if(!row.isAttachedToWindow())refresh.run();
     }
 
     static File avatar(Main a){return new File(a.getFilesDir(),"profile.jpg");}
@@ -153,7 +167,7 @@ final class Profile {
         s.explain(a.tr("Имя на этом устройстве"));
         s.add(field);s.add(save);s.body.addView(hint);a.space(s.body,12);
         streaks(a,s.body);a.space(s.body,8);
-        s.explain(a.tr("Серии считаются с версии 0.5.0. Для огонька достаточно завершить одно дело за день."));
+        s.explain(a.tr("Один пропуск можно наверстать без прибавки. Два пропуска подряд обнуляют серию."));
         LinearLayout periods=a.box(true),report=a.box(false);
         s.add(periods);s.body.addView(report);
         show(a,periods,report,7);

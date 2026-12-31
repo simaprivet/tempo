@@ -1,9 +1,9 @@
 {
-  "version": "0.6.2",
+  "version": "0.6.3",
   "stableVersion": "0.6.1",
-  "code": 602,
+  "code": 603,
   "size": 94811,
-  "sha256": "eeccf340085f7c935b7110a4799bfd0e8056e2f15e0ed88ebee313cad406775b",
-  "notes": "Переносите отдельные дела и весь план дня без указания причины. История дат и возврат на прежнее время сохранены.",
-  "notes_en": "Move tasks or a full day's plan without entering a reason. Move history and undo remain available."
+  "sha256": "d9d9a4dbf854329662c32cf25be3cfde78ad5dd232186d51d3cebe9e747572d4",
+  "notes": "Один огонёк за выполненные дела. Серый — день ещё не засчитан, оранжевый — засчитан. После пропуска огонёк синий. Завершите дело, чтобы сохранить серию без прибавки.",
+  "notes_en": "One task streak. Grey means no tasks completed today. Orange means the day counts. After a missed day, a blue flame lets you recover your streak without adding a point."
 }

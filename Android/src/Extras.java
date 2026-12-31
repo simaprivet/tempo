@@ -56,19 +56,6 @@ final class Extras {
             });
         });
     }
-    static int streak(Main a,Task habit){
-        int count=0;
-        List<Task> list=a.visible().stream().filter(x->x.kind.equals("Привычка")&&x.title.equals(habit.title)&&!x.date.isEmpty()&&x.date.compareTo(a.today)<=0).collect(Collectors.toList());
-        Collections.reverse(list);
-        Set<String> seen=new HashSet<>();
-        for(Task x:list){
-            if(!x.done()&&x.date.equals(a.today))continue;
-            if(!seen.add(x.date))continue;
-            if(!x.done())break;
-            count++;
-        }
-        return count;
-    }
     static void stats(Main a,Dialog profile){
         LinearLayout l=a.panel(a.page);
         a.caption(l,a.tr("Активность за 12 недель"));

@@ -108,13 +108,12 @@ public class Main extends Activity {
         long minute=System.currentTimeMillis()/60000;
         if(!moving&&!swiping&&!settling&&minute!=lastMinute){
             lastMinute=minute;
-            if(hasWindowFocus())Profile.visit(Main.this);
             if(!LocalDate.now().toString().equals(today)||tab==0||tab==1)render(0,true);
         }
         loop.postDelayed(this,1000);
     }};
     protected void onCreate(Bundle b){
-        super.onCreate(b);prefs=getSharedPreferences("prefs",0);english=prefs.getBoolean("english",false);db=new Store(this);tasks=db.load();update=new Update(this);Profile.visit(this);avatarPhoto=Profile.read(this);
+        super.onCreate(b);prefs=getSharedPreferences("prefs",0);english=prefs.getBoolean("english",false);db=new Store(this);tasks=db.load();update=new Update(this);avatarPhoto=Profile.read(this);
         if(b!=null){tab=b.getInt("tab");day=LocalDate.parse(b.getString("day"));mode=b.getInt("mode")==1?1:2;}
         lastMinute=System.currentTimeMillis()/60000;render(0,false);loop.post(tick);
         if(b==null&&prefs.getBoolean("autocheck",true)&&System.currentTimeMillis()-prefs.getLong("checked",0)>21600000)update.check(false);
@@ -126,7 +125,7 @@ public class Main extends Activity {
     protected void onDestroy(){if(slide!=null)slide.end();if(tracker!=null){tracker.recycle();tracker=null;}loop.removeCallbacksAndMessages(null);db.close();super.onDestroy();}
     protected void onResume(){
         super.onResume();
-        if(Profile.visit(this)&&tab==3)render(0,true);
+        if(!LocalDate.now().toString().equals(today))render(0,true);
         if(update!=null)update.resume();
     }
     protected void onActivityResult(int request,int result,Intent data){
@@ -427,7 +426,6 @@ public class Main extends Activity {
         String detail=Stream.of(areaText(t.area),t.minutes>0?(t.status.equals(status[2])?tr("план "):"")+Quick.length(this,t.minutes):"",t.strict?tr("строго"):"",t.priority.equals("Высокий")?tr("важно"):"",t.status.equals(status[0])?"":tr(t.status),
             !t.date.isEmpty()&&!t.date.equals(today)?fmt(LocalDate.parse(t.date),"d MMM"):"",t.kind.equals("Задача")?"":tr(t.kind),t.project,t.tags)
             .filter(s->!s.isEmpty()).collect(Collectors.joining(" · "));
-        if(t.kind.equals("Привычка"))detail+=tr(" · Серия ")+Extras.streak(this,t);
         title.addView(text(detail,12,t.priority.equals("Высокий")?clay:mut,false));
         if(t.status.equals(status[2])&&!t.trash){
             space(title,4);title.addView(text(tr("Прошло   ")+duration(t.elapsed()),13,accent,true));
@@ -566,7 +564,7 @@ public class Main extends Activity {
     }
     void profile(){
         Sheet sheet=new Sheet(this,tr("Профиль"));
-        sheet.explain(tr("Статистика на этом устройстве"));
+        Profile.streaks(this,sheet.body);space(sheet.body,15);
         LinearLayout original=page;
         page=sheet.body;
         LinearLayout l=panel(page);caption(l,tr("За последние 7 дней"));

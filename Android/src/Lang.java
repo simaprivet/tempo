@@ -200,7 +200,12 @@ final class Lang {
             case "Изменения не сохранены": return "Unsaved changes";
             case "Изменить фото": return "Change photo";
             case "Имя на этом устройстве": return "Name on this device";
-            case "Серии считаются с версии 0.5.0. Для огонька достаточно завершить одно дело за день.": return "Streaks start with version 0.5.0. Finish at least one task each day to keep your streak.";
+            case "Серия  ·  ": return "Streak  ·  ";
+            case "Завершите дело сегодня, чтобы сохранить серию.": return "Finish a task today to save your streak.";
+            case "Серия восстановлена. Счётчик сохранён.": return "Streak restored. Your count stays the same.";
+            case "Сегодня засчитано  ·  +1": return "Today counts  ·  +1";
+            case "Завершите одно дело сегодня.": return "Finish one task today.";
+            case "Один пропуск можно наверстать без прибавки. Два пропуска подряд обнуляют серию.": return "Recover after one missed day without adding a point. Missing two days in a row resets the streak.";
             case " дней": return " days";
             case "За эти дни нет запланированных дел": return "No tasks scheduled for this period";
             case "В плане   ": return "Planned   ";
