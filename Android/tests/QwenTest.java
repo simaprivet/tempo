@@ -20,6 +20,21 @@ public class QwenTest {
         JSONObject request=Qwen.request("test",now,now,Arrays.asList("PRIVATE","PRIVATE","a","b","c","d"),answer.items,0,false);
         check(!request.toString().contains("PRIVATE")&&request.getJSONArray("messages").length()==6);
         check(!Qwen.fast(0,"Завтра",false)&&Qwen.fast(0,"14:00 Test",false));
+        JSONObject msg=new JSONObject().put("content","What time?");
+        JSONObject choice=new JSONObject().put("message",msg);
+        JSONObject out=new JSONObject().put("choices",new JSONArray().put(choice));
+        check(Qwen.decode(out,now,now,30,true).reply.equals("What time?"));
+        msg.put("content",new JSONArray().put(new JSONObject().put("text","Plan: "+plan)));
+        check(Qwen.decode(out,now,now,30,true).items.size()==2);
+        choice.put("finish_reason","length");
+        check(Qwen.decode(out,now,now,30,true).items.isEmpty());
+        Composer.State session=new Composer.State();
+        session.turns.add(new Composer.Entry("hello",true));
+        session.context(true).add("private");
+        session.rows.add(t);session.clear();
+        check(session.rows.isEmpty()&&session.turns.size()==1&&session.context(false).isEmpty());
+        session.clearHistory();
+        check(session.turns.isEmpty()&&session.context(true).isEmpty());
         System.out.println("Qwen offline tests passed");
     }
 }

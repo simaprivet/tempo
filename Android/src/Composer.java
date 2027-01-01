@@ -13,14 +13,42 @@ import java.util.regex.*;
 import static android.view.ViewGroup.LayoutParams.*;
 
 final class Composer {
+    static final class Entry {
+        final String text;
+        final boolean mine;
+        Entry(String text,boolean mine){this.text=text;this.mine=mine;}
+    }
     static final class State {
         LocalDate day;
         String input="";
-        final List<String> turns=new ArrayList<>();
-        final List<String> messages=new ArrayList<>();
+        final List<Entry> turns=new ArrayList<>();
+        final List<String> neural=new ArrayList<>(),proxy=new ArrayList<>();
         final List<Task> rows=new ArrayList<>();
         final Set<Task> off=new HashSet<>();
-        void clear(){day=null;input="";messages.clear();turns.clear();rows.clear();off.clear();}
+        Composer visible;
+        Qwen pending;
+        Qwen.Answer deferred;
+        List<String> context(boolean paid){return paid?proxy:neural;}
+        void clearHistory(){turns.clear();neural.clear();proxy.clear();}
+        void clear(){day=null;input="";rows.clear();off.clear();}
+        void complete(Qwen sender,String raw,Qwen.Answer answer,String error){
+            if(sender!=pending)return;
+            pending=null;
+            if(answer==null){
+                input=raw;
+                turns.add(new Entry(error,false));
+            }else{
+                String reply=answer.reply;
+                turns.add(new Entry(reply,false));
+                if(sender.connected()&&sender.generation==sender.prefs.getInt("generation",0)){
+                    List<String> recent=context(sender.proxy);
+                    recent.add(raw);recent.add(reply);
+                    while(recent.size()>4)recent.remove(0);
+                }
+                deferred=answer;
+            }
+            if(visible!=null&&visible.dialog.isShowing())visible.resumeChat();
+        }
     }
     final Main a;
     final Editor editor;
@@ -33,13 +61,12 @@ final class Composer {
     final Pager pager;
     final View marker;
     boolean expanded;
-    Qwen pending;
     String tr(String ru,String en){return a.english?en:ru;}
     Composer(Editor e,LinearLayout form){
         a=e.a;editor=e;dialog=e.dialog;manual=form;state=a.draft;
         chat=a.box(false);bar=a.box(true);body=a.box(false);summary=a.box(true);
         scroller=new ScrollView(a){
-            public boolean dispatchTouchEvent(MotionEvent event){return pending!=null||super.dispatchTouchEvent(event);}
+            public boolean dispatchTouchEvent(MotionEvent event){return state.pending!=null||super.dispatchTouchEvent(event);}
         };pager=new Pager();
         first=tab(tr("Чат","Chat"),false);last=tab(tr("Дело","Task"),true);
         marker=new View(a);marker.setBackground(a.bg(a.accent,18));
@@ -54,7 +81,7 @@ final class Composer {
         };
         a.hit(send,this::submit);
         apply=a.button("",true,this::save);
-        expanded=state.rows.isEmpty();
+        expanded=state.rows.isEmpty()||!state.turns.isEmpty();
     }
     TextView tab(String name,boolean task){
         TextView v=a.text(name,15,a.ink,true);v.setGravity(Gravity.CENTER);a.hit(v,()->pager.settle(task));return v;
@@ -68,7 +95,7 @@ final class Composer {
         boolean task,drag;
         float startX,startY,pos;
         ValueAnimator animation;
-        Pager(){super(Composer.this.a);task=a.prefs.getBoolean("manualFirst",false);pos=task?1:0;}
+        Pager(){super(Composer.this.a);task=state.pending==null&&state.deferred==null&&a.prefs.getBoolean("manualFirst",false);pos=task?1:0;}
         void position(float x){
             pos=Math.max(0,Math.min(1,x));chat.setTranslationX(-getWidth()*pos);manual.setTranslationX(getWidth()*(1-pos));
             marker.setTranslationX(first.getWidth()*pos);
@@ -76,7 +103,7 @@ final class Composer {
         }
         protected void onLayout(boolean change,int l,int t,int r,int b){super.onLayout(change,l,t,r,b);position(pos);}
         void settle(boolean next){
-            if(pending!=null)return;
+            if(state.pending!=null)return;
             if(animation!=null)animation.cancel();
             task=next;drag=false;
             first.setSelected(!task);last.setSelected(task);
@@ -86,7 +113,7 @@ final class Composer {
             keyboard(task);
         }
         public boolean onInterceptTouchEvent(MotionEvent e){
-            if(pending!=null)return false;
+            if(state.pending!=null)return false;
             if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
                 drag=false;startX=e.getX();startY=e.getY();
             }else if(e.getActionMasked()==MotionEvent.ACTION_MOVE){
@@ -149,7 +176,9 @@ final class Composer {
         send.setContentDescription(tr("Отправить","Send"));bar.addView(send,a.dp(42),a.dp(42));
         footer.addView(bar);a.space(footer,8);footer.addView(apply);
         dialog.setContentView(root);dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
-        shell.setFocusableInTouchMode(true);shell.requestFocus();draw();dialog.setOnDismissListener(d->{if(pending!=null){pending.cancel();pending=null;}});dialog.show();
+        shell.setFocusableInTouchMode(true);shell.requestFocus();state.visible=this;
+        dialog.setOnDismissListener(d->{if(state.visible==this)state.visible=null;});
+        dialog.show();resumeChat();
         pager.settle(pager.task);
         root.setTranslationY(a.dp(32));root.setAlpha(.2f);root.animate().alpha(1).translationY(0).setDuration(210).start();
     }
@@ -170,14 +199,16 @@ final class Composer {
     void draw(){
         body.removeAllViews();summary.removeAllViews();ready();
         boolean empty=state.rows.isEmpty();
+        scroller.setFillViewport(empty&&!state.turns.isEmpty());
+        body.setGravity(empty&&!state.turns.isEmpty()?Gravity.BOTTOM:Gravity.TOP);
         Qwen q=new Qwen(a);
         boolean ai=q.enabled();
         TextView mode=a.text(ai?(q.proxy?"Qwen ₽  ⌄":"Qwen  ⌄"):tr("Локально  ⌄","Local  ⌄"),14,a.accent,true);
         mode.setMinHeight(a.dp(44));mode.setGravity(Gravity.CENTER_VERTICAL);a.pad(mode,7,0);
         a.hit(mode,()->q.setup(this::draw));summary.addView(mode);
         if(expanded||empty)for(int i=0;i<state.turns.size();i++){
-            boolean mine=i%2==0;
-            TextView line=a.text(state.turns.get(i),15,a.ink,false);
+            boolean mine=state.turns.get(i).mine;
+            TextView line=a.text(state.turns.get(i).text,15,a.ink,false);
             line.setBackground(a.bg(mine?(a.light?0xffdce0ca:0xff44432f):a.pane,17));
             a.pad(line,14,10);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT);
@@ -193,7 +224,7 @@ final class Composer {
                 a.space(body,16);
             }else{
                 summary.addView(new Space(a),new LinearLayout.LayoutParams(0,0,1));
-                TextView clear=a.button(tr("Очистить","Clear"),false,()->a.ask(tr("Очистить диалог?","Clear conversation?"),tr("Реплики удалятся с устройства.","Messages will be removed from this device."),()->{state.turns.clear();draw();}));
+                TextView clear=a.button(tr("Очистить","Clear"),false,()->a.ask(tr("Очистить диалог?","Clear conversation?"),tr("Реплики удалятся с устройства.","Messages will be removed from this device."),()->{state.clearHistory();draw();}));
                 clear.setBackground(null);summary.addView(clear);
             }
             body.addView(a.button(date(),false,this::datePicker));
@@ -213,11 +244,6 @@ final class Composer {
             }));
 
         }else{
-            if(expanded)for(String line:state.messages){
-                TextView bubble=a.text(line,15,a.ink,false);bubble.setBackground(a.bg(a.light?0xffdce0ca:0xff44432f,17));
-                a.pad(bubble,14,10);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT);
-                lp.gravity=Gravity.END;lp.leftMargin=a.dp(28);body.addView(bubble,lp);a.space(body,12);
-            }
             TextView date=a.text(date(),20,a.ink,true);date.setMinHeight(a.dp(44));date.setGravity(Gravity.CENTER_VERTICAL);a.hit(date,this::datePicker);body.addView(date);
             int minutes=0,n=0;
             for(Task t:state.rows)if(!state.off.contains(t)){minutes+=t.minutes;n++;}
@@ -241,7 +267,7 @@ final class Composer {
             });
             a.pad(history,2,0);history.setTextSize(14);history.setBackground(null);history.setTextColor(a.ink);a.fill(summary,history);
             TextView clear=a.button(tr("Очистить","Clear"),false,()->a.ask(tr("Очистить черновик?","Clear draft?"),tr("Сохранённые дела останутся.","Saved tasks will stay."),()->{
-                state.clear();message.setText("");draw();
+                state.clear();expanded=true;message.setText("");draw();reveal(false);
             }));
             clear.setBackground(null);a.pad(clear,5,0);clear.setTextSize(14);clear.setTextColor(a.clay);summary.addView(clear);
             apply.setText(tr("Добавить","Add")+"  ·  "+n);apply.setEnabled(n>0);apply.setAlpha(n>0?1:.45f);
@@ -314,7 +340,7 @@ final class Composer {
         TextView length=a.button(Quick.length(a,t.minutes),false,()->{});
         a.hit(length,()->Quick.duration(a,minutes[0],n->{minutes[0]=n;length.setText(Quick.length(a,n));}));s.add(length);
         s.add(a.button(tr("Убрать из плана","Remove from plan"),false,()->{
-            s.dialog.dismiss();state.rows.remove(t);state.off.remove(t);if(state.rows.isEmpty())state.messages.clear();draw();
+            s.dialog.dismiss();state.rows.remove(t);state.off.remove(t);draw();
         }));
         s.done(a.tr("Применить"),()->{
             String name=title.getText().toString().trim();if(name.isEmpty()){title.setError(a.tr("Введите название"));return;}
@@ -344,24 +370,56 @@ final class Composer {
         if(title.isEmpty())throw new IllegalArgumentException();
         t.title=title;return t;
     }
-    void waitFor(Qwen request){
-        pending=request;message.setEnabled(false);send.setEnabled(false);send.setAlpha(.45f);
+    void reveal(boolean animate){
+        if(state.turns.isEmpty())return;
+        View last=body.getChildAt(state.turns.size()*2-2);
+        if(last==null||!expanded)return;
+        last.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
+            public boolean onPreDraw(){
+                last.getViewTreeObserver().removeOnPreDrawListener(this);
+                if(last.getParent()!=body)return true;
+                int top=last.getTop();
+                scroller.scrollTo(0,Math.max(0,top-Math.max(a.dp(12),scroller.getHeight()-last.getHeight()-a.dp(70))));
+                if(animate&&last.getHeight()<scroller.getHeight()){
+                    last.setPivotX(last.getWidth());last.setPivotY(last.getHeight());
+                    last.setTranslationY(Math.min(a.dp(90),Math.max(a.dp(18),scroller.getHeight()-last.getBottom()+scroller.getScrollY())));
+                    last.setScaleX(.88f);last.setScaleY(.88f);last.setAlpha(.2f);
+                    last.animate().translationY(0).scaleX(1).scaleY(1).alpha(1)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).setDuration(235).start();
+                }
+                return true;
+            }
+        });
+    }
+    void waitFor(Qwen request,String raw){
+        state.pending=request;state.turns.add(new Entry(raw,true));
+        expanded=true;message.setText("");message.clearFocus();draw();processing();reveal(true);
+    }
+    void processing(){
+        Qwen request=state.pending;
+        message.setEnabled(false);send.setEnabled(false);send.setAlpha(.45f);apply.setVisibility(View.GONE);
         summary.removeAllViews();
         TextView status=a.text(request.service()+"  ·  "+tr("Думаю…","Thinking…"),14,a.accent,false);
         a.pad(status,7,0);a.fill(summary,status);
-        TextView cancel=a.button(a.tr("Отмена"),false,()->{request.cancel();finishRequest(request);});
+        TextView cancel=a.button(a.tr("Отмена"),false,()->{
+            request.cancel();
+            state.complete(request,state.turns.get(state.turns.size()-1).text,null,tr("Остановлено","Stopped"));
+        });
         cancel.setBackground(null);summary.addView(cancel);
     }
-    boolean finishRequest(Qwen request){
-        if(pending!=request||!dialog.isShowing())return false;
-        pending=null;message.setEnabled(true);draw();return true;
+    void resumeChat(){
+        message.setEnabled(true);
+        if(!state.input.equals(message.getText().toString())){message.setText(state.input);message.setSelection(message.length());}
+        draw();reveal(false);
+        if(state.pending!=null){processing();return;}
+        Qwen.Answer answer=state.deferred;state.deferred=null;
+        if(answer!=null&&!answer.items.isEmpty())receive(answer);
     }
-    void receive(String raw,Qwen.Answer answer){
+    void receive(Qwen.Answer answer){
         Runnable accept=()->{
             if(!dialog.isShowing())return;
-            state.turns.add(raw);state.turns.add(answer.reply.isEmpty()?tr("Черновик готов","Draft ready"):answer.reply);
             if(!answer.items.isEmpty()){
-                state.rows.clear();state.off.clear();state.messages.clear();state.day=answer.day;
+                state.rows.clear();state.off.clear();state.day=answer.day;
                 for(Task t:answer.items){
                     t.priority=a.prefs.getString("defaultPriority",Quick.priorities[0]);
                     state.rows.add(t);
@@ -369,8 +427,7 @@ final class Composer {
                 sort();
             }
             expanded=true;message.setText("");message.clearFocus();keyboard(false);draw();
-            View reply=body.getChildAt(state.turns.size()*2-2);
-            if(reply!=null)scroller.post(()->scroller.scrollTo(0,Math.max(0,reply.getTop()-a.dp(8))));
+            reveal(false);
         };
         if(!answer.items.isEmpty()&&!state.rows.isEmpty()){
             StringBuilder preview=new StringBuilder(a.fmt(answer.day,"d MMMM yyyy"));
@@ -385,7 +442,7 @@ final class Composer {
         }else accept.run();
     }
     void submit(){
-        if(pending!=null)return;
+        if(state.pending!=null)return;
         String raw=state.input.trim();if(raw.isEmpty())return;
         Qwen q=new Qwen(a);if(q.enabled()){
             keyboard(false);
@@ -406,7 +463,7 @@ final class Composer {
             message.setError(tr("Проверьте время и длительность","Check time and duration"));return;
         }
         if(items.size()+state.rows.size()>60){message.setError(tr("До 60 дел в черновике","Up to 60 tasks per draft"));return;}
-        state.day=date;state.messages.add(raw);state.rows.addAll(items);sort();expanded=false;
+        state.day=date;state.turns.add(new Entry(raw,true));state.rows.addAll(items);sort();expanded=false;
         message.setText("");message.clearFocus();keyboard(false);draw();scroller.scrollTo(0,0);
         body.setAlpha(.25f);body.setTranslationY(a.dp(10));body.animate().alpha(1).translationY(0).setDuration(200).start();
     }

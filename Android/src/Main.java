@@ -128,7 +128,9 @@ public class Main extends Activity {
         loop.postDelayed(this,1000);
     }};
     protected void onCreate(Bundle b){
-        super.onCreate(b);prefs=getSharedPreferences("prefs",0);english=prefs.getBoolean("english",false);db=new Store(this);tasks=db.load();update=new Update(this);avatarPhoto=Profile.read(this);
+        super.onCreate(b);
+        if(getLastNonConfigurationInstance() instanceof Composer.State)draft=(Composer.State)getLastNonConfigurationInstance();
+        prefs=getSharedPreferences("prefs",0);english=prefs.getBoolean("english",false);db=new Store(this);tasks=db.load();update=new Update(this);avatarPhoto=Profile.read(this);
         if(b!=null){tab=b.getInt("tab");day=LocalDate.parse(b.getString("day"));mode=b.getInt("mode")==1?1:2;}
         lastMinute=System.currentTimeMillis()/60000;render(0,false);loop.post(tick);
         if(b==null&&prefs.getBoolean("autocheck",true)&&System.currentTimeMillis()-prefs.getLong("checked",0)>21600000)update.check(false);
@@ -137,7 +139,9 @@ public class Main extends Activity {
         }
     }
     protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("mode",mode);b.putString("day",day.toString());}
-    protected void onDestroy(){if(slide!=null)slide.end();if(tracker!=null){tracker.recycle();tracker=null;}loop.removeCallbacksAndMessages(null);db.close();super.onDestroy();}
+    protected void onDestroy(){if(draft.visible!=null&&draft.visible.a==this)draft.visible=null;
+        if(isFinishing()&&draft.pending!=null)draft.pending.cancel();
+        if(slide!=null)slide.end();if(tracker!=null){tracker.recycle();tracker=null;}loop.removeCallbacksAndMessages(null);db.close();super.onDestroy();}
     protected void onResume(){
         super.onResume();
         if(!LocalDate.now().toString().equals(today))render(0,true);
@@ -354,7 +358,8 @@ public class Main extends Activity {
         TextView label=a.button(title,false,center);label.setBackground(null);a.pad(label,0,0);label.setTextSize(16);
         a.fill(bar,label);a.gap(bar,10);bar.addView(forward,a.dp(46),a.dp(46));
     }
-    final Composer.State draft=new Composer.State();
+    Composer.State draft=new Composer.State();
+    public Object onRetainNonConfigurationInstance(){return draft;}
     void compose(){editor=new Editor(this,null);editor.show(true);}
     void edit(Task t){editor=new Editor(this,t);editor.show();}
     void heading(String title,String sub){

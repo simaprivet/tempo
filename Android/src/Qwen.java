@@ -19,6 +19,7 @@ import org.json.*;
 final class Qwen {
     static final String PROXY_MODEL="qwen/qwen3-235b-a22b-2507";
     final boolean proxy;
+    final int generation;
     final String alias;
     final SharedPreferences choice;
     static final String MODEL="qwen4-35b-a3b";
@@ -29,6 +30,7 @@ final class Qwen {
         this.a=a;proxy=paid;alias=proxy?"tempo.proxy.v1":"tempo.neuraldeep.v1";
         choice=a.getSharedPreferences("assistantChoice",0);
         prefs=a.getSharedPreferences(proxy?"assistantProxy":"assistant",0);
+        generation=prefs.getInt("generation",0);
     }
     String service(){return proxy?"ProxyAPI ₽":"NeuralDeep";}
     String tr(String ru,String en){return a.english?en:ru;}
@@ -46,7 +48,7 @@ final class Qwen {
     void store(String token)throws Exception{
         Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,secret(true));
         byte[] bytes=c.doFinal(token.getBytes(StandardCharsets.UTF_8));
-        prefs.edit().putString("iv",Base64.encodeToString(c.getIV(),Base64.NO_WRAP))
+        prefs.edit().putInt("generation",generation+1).putString("iv",Base64.encodeToString(c.getIV(),Base64.NO_WRAP))
             .putString("token",Base64.encodeToString(bytes,Base64.NO_WRAP)).apply();
     }
     String read()throws Exception{
@@ -85,7 +87,6 @@ final class Qwen {
         menu.show();
     }
     void activate(Runnable done){
-        if(proxy!=choice.getBoolean("proxy",false))a.draft.turns.clear();
         choice.edit().putBoolean("proxy",proxy).putBoolean("enabled",true).apply();
         done.run();
     }
@@ -120,7 +121,7 @@ final class Qwen {
 
             s.add(a.button(tr("Удалить ключ","Remove key"),false,()->a.ask(tr("Удалить ключ?","Remove key?"),
                 tr("Останется локальный ввод.","Local input will remain available."),()->{
-                    prefs.edit().clear().apply();a.draft.turns.clear();s.dialog.dismiss();done.run();
+                    prefs.edit().clear().putInt("generation",generation+1).apply();a.draft.context(proxy).clear();s.dialog.dismiss();done.run();
                 })));
         }
         s.done(tr("Включить Qwen","Enable Qwen"),()->{
@@ -129,7 +130,7 @@ final class Qwen {
             if(!token.isEmpty()&&!free.isChecked()){s.fail(tr("Подтвердите режим ключа","Confirm your key mode"));return;}
             if(!token.isEmpty()){
                 try{store(token);}catch(Exception e){s.fail(tr("Не удалось сохранить ключ","Could not save key"));return;}
-                key.setText("");a.draft.turns.clear();
+                key.setText("");a.draft.context(proxy).clear();
             }
             prefs.edit().putInt("mode",mode[0]).apply();s.dialog.dismiss();activate(done);
         });
@@ -228,14 +229,47 @@ final class Qwen {
         }finally{active=null;c.disconnect();}
     }
 
+    static Answer decode(JSONObject out,LocalDate today,LocalDate day,int defaults,boolean en)throws Exception{
+        JSONObject choice=out.getJSONArray("choices").getJSONObject(0);
+        Object value=choice.getJSONObject("message").opt("content");
+        String text="";
+        if(value instanceof String)text=((String)value).trim();
+        if(value instanceof JSONArray){
+            JSONArray parts=(JSONArray)value;
+            StringBuilder combined=new StringBuilder();
+            for(int i=0;i<parts.length();i++){
+                JSONObject part=parts.optJSONObject(i);
+                if(part!=null)combined.append(part.optString("text",""));
+            }
+            text=combined.toString().trim();
+        }
+        if(text.isEmpty())throw new JSONException("empty");
+        Answer answer;
+        try{
+            if("length".equals(choice.optString("finish_reason")))throw new JSONException("cut");
+            int start=text.indexOf('{'),end=text.lastIndexOf('}');
+            answer=parse(start>=0&&end>start?text.substring(start,end+1):text,today,day,defaults);
+        }catch(JSONException|DateTimeException bad){
+            answer=new Answer();
+            String prefix=text.contains("{")||"length".equals(choice.optString("finish_reason"))?
+                (en?"Could not build a draft. Response:\n":"Не удалось собрать черновик. Ответ модели:\n"):"";
+            answer.reply=prefix+text.substring(0,Math.min(text.length(),4000));
+        }
+        if(answer.reply.isEmpty())answer.reply=en?"Draft ready":"Черновик готов";
+        return answer;
+    }
     String error(Exception e){
         if(e instanceof HttpError){
             int code=((HttpError)e).code;
-            if(proxy&&code==402)return tr("Проверьте баланс и бюджет ключа ProxyAPI","Check ProxyAPI balance and key budget");
-            if(code==401||code==403)return tr("Проверьте ключ и доступ в "+service(),"Check your key and access in "+service());
-            if(code==429||code==402)return tr("Проверьте лимиты "+service(),"Check limits in "+service());
+            String label=service()+" · HTTP "+code+"\n";
+            if(code==401)return label+tr("Сервис отклонил авторизацию. Проверьте ключ.","Authorization rejected. Check your key.");
+            if(code==403)return label+tr("Доступ запрещён. Проверьте разрешённые модели и ограничения ключа.","Access denied. Check allowed models and key restrictions.");
+            if(code==402)return label+tr("Проверьте баланс и бюджет ключа.","Check balance and key budget.");
+            if(code==429)return label+tr("Достигнут лимит запросов.","Request limit reached.");
+            if(code==400||code==422)return label+tr("Сервис отклонил формат запроса.","Invalid request format.");
+            return label+tr("Сервис не выполнил запрос.","Service error.");
         }
-        if(e instanceof IOException)return tr("Qwen недоступен. Проверьте сеть или выберите локальный ввод.","Qwen unavailable. Check your connection or use local input.");
+        if(e instanceof IOException)return service()+tr(" · Не удалось получить ответ по сети."," · Network response unavailable.");
         if(e instanceof java.security.GeneralSecurityException)return tr("Введите ключ заново","Re-enter your key");
         return tr("Не удалось разобрать ответ. Попробуйте уточнить запрос.","Could not read the response. Try rephrasing.");
     }
@@ -246,27 +280,21 @@ final class Qwen {
         LocalDate today=LocalDate.now(),day=owner.day();
         ArrayList<Task> tasks=new ArrayList<>(owner.state.rows);tasks.removeAll(owner.state.off);
         JSONObject request;
-        try{request=request(text,today,day,owner.state.turns,tasks,prefs.getInt("mode",0),a.english);}
+        try{request=request(text,today,day,owner.state.context(proxy),tasks,prefs.getInt("mode",0),a.english);}
         catch(JSONException e){a.toast(error(e));return;}
-        owner.waitFor(this);
+        Composer.State session=owner.state;
+        owner.waitFor(this,text);
         new Thread(()->{
             try{
                 String key=read();
                 if(proxy)request.put("model",PROXY_MODEL);
                 else if(!call(key,"limits",null).getJSONObject("decision").getBoolean("can_request"))throw new HttpError(429);
                 JSONObject out=call(key,"chat/completions",request);
-                String content=out.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content");
-                Answer answer=parse(content,today,day,a.prefs.getInt("defaultMinutes",30));
-                a.runOnUiThread(()->{
-                    if(a.isDestroyed()||a.isFinishing()||!owner.finishRequest(this))return;
-
-                    if(owner.dialog.isShowing())owner.receive(text,answer);
-                });
+                Answer answer=decode(out,today,day,a.prefs.getInt("defaultMinutes",30),a.english);
+                a.runOnUiThread(()->session.complete(this,text,answer,null));
             }catch(Exception e){
-                a.runOnUiThread(()->{
-                    if(a.isDestroyed()||a.isFinishing()||!owner.finishRequest(this))return;
-                    a.toast(error(e));
-                });
+                String detail=error(e)+(proxy?tr("\nАвтоповтора нет. Перед новой отправкой проверьте расходы в ProxyAPI.","\nNo automatic retry. Check ProxyAPI usage before sending again."):"");
+                a.runOnUiThread(()->session.complete(this,text,null,detail));
             }
         }).start();
     }

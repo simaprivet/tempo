@@ -1,9 +1,9 @@
 {
-  "version": "0.7.3",
+  "version": "0.7.4",
   "stableVersion": "0.7.0",
-  "code": 703,
-  "size": 148062,
-  "sha256": "0b7096835b6f1cad9124ffe34972d4b76fa90eb1aa6de50f262f79093dee94da",
-  "notes": "Исправлен пустой чат после уточнения. Выбирайте сохранённые ключи одним нажатием. В режиме Qwen ₽ каждая отправка платная без повторного подтверждения, включая ключи из v0.7.2.",
-  "notes_en": "Fixed blank chat after follow-up questions. Switch saved keys with one tap. Each Qwen ₽ message is billed without further confirmation, including keys saved in v0.7.2."
+  "code": 704,
+  "size": 152155,
+  "sha256": "e741046d2273d64bbe7ca7812504fb652f5d0ac14b10385230217a5efdf95cbe",
+  "notes": "Сообщение появляется сразу. Диалог сохраняется до завершения приложения или ручной очистки. При ошибке сервиса в чате виден HTTP-код, автоматического повтора нет.",
+  "notes_en": "Outgoing messages appear immediately. History stays until exit or manual clearing. Service errors show HTTP status in chat. No automatic retries."
 }
