@@ -110,6 +110,7 @@ final class Qwen {
     void activate(Runnable done){
         choice.edit().putBoolean("proxy",proxy).putBoolean("enabled",true).apply();
         done.run();
+        new AssistantMemory(a).offerRoutine();
     }
     static String tokenText(String input){
         return input.trim().replaceFirst("(?i)^(?:Authorization:\\s*)?Bearer\\s+","").trim();

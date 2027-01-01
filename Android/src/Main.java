@@ -127,19 +127,28 @@ public class Main extends Activity {
         }
         loop.postDelayed(this,1000);
     }};
+    Sheet welcome;
+    EditText routine;
     protected void onCreate(Bundle b){
         super.onCreate(b);
         if(getLastNonConfigurationInstance() instanceof Composer.State)draft=(Composer.State)getLastNonConfigurationInstance();
-        prefs=getSharedPreferences("prefs",0);english=prefs.getBoolean("english",false);db=new Store(this);tasks=db.load();update=new Update(this);avatarPhoto=Profile.read(this);
+        prefs=getSharedPreferences("prefs",0);english=prefs.getBoolean("english",false);boolean fresh=!getDatabasePath("planner.db").exists()&&prefs.getAll().isEmpty();
+        db=new Store(this);tasks=db.load();update=new Update(this);avatarPhoto=Profile.read(this);
         if(b!=null){tab=b.getInt("tab");day=LocalDate.parse(b.getString("day"));mode=b.getInt("mode")==1?1:2;}
         lastMinute=System.currentTimeMillis()/60000;render(0,false);loop.post(tick);
-        if(b==null&&prefs.getBoolean("autocheck",true)&&System.currentTimeMillis()-prefs.getLong("checked",0)>21600000)update.check(false);
+        if(!prefs.contains("welcomePending"))pref("welcomePending",fresh);
+        if(prefs.getBoolean("welcomePending",false)&&new AssistantMemory(this).notes().isEmpty()){
+            new AssistantMemory(this).welcome(b==null?"":b.getString("routine",""));
+        }else afterWelcome(b==null);
+    }
+    void afterWelcome(boolean check){
+        if(check&&prefs.getBoolean("autocheck",true)&&System.currentTimeMillis()-prefs.getLong("checked",0)>21600000)update.check(false);
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0&&!prefs.contains("asked")){
             prefs.edit().putBoolean("asked",true).apply();requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},7);
         }
     }
-    protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("mode",mode);b.putString("day",day.toString());}
-    protected void onDestroy(){if(draft.visible!=null&&draft.visible.a==this)draft.visible=null;
+    protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);if(routine!=null)b.putString("routine",routine.getText().toString());b.putInt("tab",tab);b.putInt("mode",mode);b.putString("day",day.toString());}
+    protected void onDestroy(){if(welcome!=null){welcome.dialog.setOnDismissListener(null);welcome.dialog.dismiss();}if(draft.visible!=null&&draft.visible.a==this)draft.visible=null;
         if(isFinishing()&&draft.pending!=null)draft.pending.cancel();
         if(slide!=null)slide.end();if(tracker!=null){tracker.recycle();tracker=null;}loop.removeCallbacksAndMessages(null);db.close();super.onDestroy();}
     protected void onResume(){
