@@ -1,9 +1,9 @@
 {
-  "version": "0.7.8",
+  "version": "0.7.9",
   "stableVersion": "0.7.0",
-  "code": 708,
-  "size": 164443,
-  "sha256": "85f5a110536b04194fdc45590455c7e7e110e09f023c1809d40e10653102be8c",
-  "notes": "Перетаскивание использует системную задержку Android. Напишите помощнику, какое дело изменить. Проверьте прежние и новые значения перед сохранением.",
-  "notes_en": "Dragging now uses the Android long press delay. Ask your assistant to change a saved task and review the proposed edits before saving."
+  "code": 709,
+  "size": 172635,
+  "sha256": "6e5357fb13ec7950bf62e1dd60004783bb77f4fe864eb6c71924bc216ace34e7",
+  "notes": "Помощник учитывает сохранённые предпочтения. Попросите составить план на завтра по прошлым расписаниям и отметьте подходящие примеры за 28 дней.",
+  "notes_en": "Save assistant preferences and plan tomorrow from selected examples in the last 28 days."
 }

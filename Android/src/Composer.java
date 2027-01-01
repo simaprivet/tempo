@@ -250,7 +250,7 @@ final class Composer {
         if(empty&&(ai||!state.turns.isEmpty())){
             if(state.turns.isEmpty()){
                 a.space(body,40);body.addView(a.text(tr("Что запланируем?","What’s the plan?"),19,a.ink,true));a.space(body,10);
-                body.addView(a.text(tr("Опишите планы или попросите изменить дело, например «Перенеси чтение на завтра в 18:00».","Describe your plans or ask to change a task, e.g. “Move reading to tomorrow at 18:00”."),15,a.mut,false));
+                body.addView(a.text(tr("Опишите планы или напишите «Составь план на завтра по прошлым расписаниям».","Describe your plans or ask “Plan tomorrow based on my previous schedules”."),15,a.mut,false));
                 a.space(body,16);
             }else{
                 summary.addView(new Space(a),new LinearLayout.LayoutParams(0,0,1));
@@ -528,11 +528,17 @@ final class Composer {
             confirm.show();
         }else accept.run();
     }
+    void localAnswer(String reply){
+        if(!dialog.isShowing())return;
+        state.turns.add(new Entry(state.input.trim(),true));state.turns.add(new Entry(reply,false));
+        state.intent.clear();message.setText("");expanded=true;draw();reveal(true);
+    }
     void submit(){
         if(state.pending!=null)return;
         String raw=state.input.trim();if(raw.isEmpty())return;
         Qwen q=new Qwen(a);if(q.enabled()){
             keyboard(false);
+            if(new AssistantMemory(a).handle(this,q,raw))return;
             String instruction=raw;
             if(state.rows.isEmpty()){
                 EditIntent intent=state.intent;
