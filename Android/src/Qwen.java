@@ -61,12 +61,33 @@ final class Qwen {
         paint.run();a.hit(btn,()->setup(paint));
     }
     void setup(Runnable done){
-        String[] modes={tr("Локально","Local"),"NeuralDeep · Qwen 4","ProxyAPI · Qwen 3 235B ₽"};
+        Sheet menu=new Sheet(a,tr("Режим чата","Chat mode"));
         Qwen current=new Qwen(a);
-        Sheet.select(a,tr("Режим чата","Chat mode"),modes,current.enabled()?(current.proxy?2:1):0,n->{
-            if(n==0){choice.edit().putBoolean("enabled",false).apply();done.run();}
-            else new Qwen(a,n==2).configure(done);
-        });
+        menu.add(a.button(tr("Локально","Local"),!current.enabled(),()->{
+            choice.edit().putBoolean("enabled",false).apply();menu.dialog.dismiss();done.run();
+        }));
+        for(boolean paid:new boolean[]{false,true}){
+            Qwen option=new Qwen(a,paid);
+            LinearLayout row=a.box(true);
+            a.fill(row,a.button(paid?"ProxyAPI · Qwen 3 235B ₽":"NeuralDeep · Qwen 4",option.enabled(),()->{
+                menu.dialog.dismiss();
+                if(option.connected())option.activate(done);
+                else option.configure(done);
+            }));
+            if(option.connected()){
+                a.gap(row,6);
+                TextView edit=a.button("⚙",false,()->{menu.dialog.dismiss();option.configure(done);});
+                edit.setContentDescription(tr("Настроить ","Configure ")+option.service());edit.setTextSize(19);a.pad(edit,0,0);
+                row.addView(edit,a.dp(46),a.dp(46));
+            }
+            menu.add(row);
+        }
+        menu.show();
+    }
+    void activate(Runnable done){
+        if(proxy!=choice.getBoolean("proxy",false))a.draft.turns.clear();
+        choice.edit().putBoolean("proxy",proxy).putBoolean("enabled",true).apply();
+        done.run();
     }
     void configure(Runnable done){
         Sheet s=new Sheet(a,service());
@@ -78,9 +99,19 @@ final class Qwen {
         key.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         key.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         s.add(key);
-        s.explain(proxy?tr("Платные запросы. Создайте отдельный ключ с бюджетом для "+PROXY_MODEL,"Paid requests. Create a key with a budget for "+PROXY_MODEL):tr("Используйте личный ключ Free в режиме «Подписка». Режим «Кошелёк» может списывать деньги.","Use a personal Free key in Subscription mode. Wallet mode can incur charges."));
+        s.explain(proxy?tr("Каждая отправка платная, без повторного подтверждения. Задайте бюджет для "+PROXY_MODEL,"Each send is billed without further confirmation. Set a budget for "+PROXY_MODEL):tr("Используйте личный ключ Free в режиме «Подписка». Режим «Кошелёк» может списывать деньги.","Use a personal Free key in Subscription mode. Wallet mode can incur charges."));
         CheckBox free=new CheckBox(a);free.setText(proxy?tr("Согласен на платные запросы","Allow paid requests"):tr("Проверил тариф Free и режим ключа","I checked the Free plan and key mode"));free.setTextColor(a.ink);
         free.setButtonTintList(android.content.res.ColorStateList.valueOf(a.accent));s.add(free);
+        if(connected()){
+            free.setVisibility(View.GONE);
+            key.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence t,int start,int count,int after){}
+                public void onTextChanged(CharSequence t,int start,int before,int count){}
+                public void afterTextChanged(android.text.Editable t){
+                    free.setChecked(false);free.setVisibility(t.toString().trim().isEmpty()?View.GONE:View.VISIBLE);
+                }
+            });
+        }
         String[] names={tr("Авто","Auto"),tr("Быстрый","Fast"),tr("С рассуждением","Reasoning")};
         int[] mode={prefs.getInt("mode",0)};
         TextView pick=a.button(names[mode[0]]+"  ⌄",false,()->{});
@@ -95,13 +126,12 @@ final class Qwen {
         s.done(tr("Включить Qwen","Enable Qwen"),()->{
             String token=key.getText().toString().trim();
             if((!connected()||!token.isEmpty())&&!token.matches("sk-[!-~]{8,512}")){s.fail(tr("Проверьте ключ","Check your key"));return;}
-            if(!free.isChecked()){s.fail(tr("Подтвердите режим ключа","Confirm your key mode"));return;}
+            if(!token.isEmpty()&&!free.isChecked()){s.fail(tr("Подтвердите режим ключа","Confirm your key mode"));return;}
             if(!token.isEmpty()){
                 try{store(token);}catch(Exception e){s.fail(tr("Не удалось сохранить ключ","Could not save key"));return;}
                 key.setText("");a.draft.turns.clear();
             }
-            if(proxy!=choice.getBoolean("proxy",false))a.draft.turns.clear();
-            prefs.edit().putInt("mode",mode[0]).apply();choice.edit().putBoolean("proxy",proxy).putBoolean("enabled",true).apply();s.dialog.dismiss();done.run();
+            prefs.edit().putInt("mode",mode[0]).apply();s.dialog.dismiss();activate(done);
         });
         s.show();
     }
@@ -209,19 +239,16 @@ final class Qwen {
         if(e instanceof java.security.GeneralSecurityException)return tr("Введите ключ заново","Re-enter your key");
         return tr("Не удалось разобрать ответ. Попробуйте уточнить запрос.","Could not read the response. Try rephrasing.");
     }
+    void cancel(){
+        stopped=true;HttpsURLConnection c=active;if(c!=null)new Thread(c::disconnect).start();
+    }
     void send(Composer owner,String text){
         LocalDate today=LocalDate.now(),day=owner.day();
         ArrayList<Task> tasks=new ArrayList<>(owner.state.rows);tasks.removeAll(owner.state.off);
         JSONObject request;
         try{request=request(text,today,day,owner.state.turns,tasks,prefs.getInt("mode",0),a.english);}
         catch(JSONException e){a.toast(error(e));return;}
-        Sheet wait=new Sheet(a,"Qwen");
-        wait.explain(tr("Готовлю ответ…","Working…"));
-        wait.done(a.tr("Отмена"),wait.dialog::dismiss);
-        wait.dialog.setOnDismissListener(d->{
-            stopped=true;HttpsURLConnection c=active;if(c!=null)new Thread(c::disconnect).start();
-        });
-        wait.show();
+        owner.waitFor(this);
         new Thread(()->{
             try{
                 String key=read();
@@ -231,14 +258,14 @@ final class Qwen {
                 String content=out.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content");
                 Answer answer=parse(content,today,day,a.prefs.getInt("defaultMinutes",30));
                 a.runOnUiThread(()->{
-                    if(a.isDestroyed()||a.isFinishing()||!wait.dialog.isShowing())return;
-                    wait.dialog.dismiss();
+                    if(a.isDestroyed()||a.isFinishing()||!owner.finishRequest(this))return;
+
                     if(owner.dialog.isShowing())owner.receive(text,answer);
                 });
             }catch(Exception e){
                 a.runOnUiThread(()->{
-                    if(a.isDestroyed()||a.isFinishing()||!wait.dialog.isShowing())return;
-                    wait.dialog.dismiss();a.toast(error(e));
+                    if(a.isDestroyed()||a.isFinishing()||!owner.finishRequest(this))return;
+                    a.toast(error(e));
                 });
             }
         }).start();

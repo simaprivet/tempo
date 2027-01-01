@@ -13,8 +13,8 @@ import java.security.*;
 import org.json.*;
 
 final class Update {
-    static final String VERSION="0.7.2";
-    static final int CODE=702;
+    static final String VERSION="0.7.3";
+    static final int CODE=703;
     static final String BASE="https://raw.githubusercontent.com/simaprivet/tempo/";
     final Main a;
     TextView label,action;

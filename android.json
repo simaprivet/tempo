@@ -1,9 +1,9 @@
 {
-  "version": "0.7.2",
+  "version": "0.7.3",
   "stableVersion": "0.7.0",
-  "code": 702,
+  "code": 703,
   "size": 148062,
-  "sha256": "a8ea7625de0cd597f4472bcaae4b7baa3f439d93b1ee2620998a5bccd0662853",
-  "notes": "Исправлены переключатели настроек, интервалы Pomodoro и параметры новых дел. Увеличена стрелка в чате. Можно подключить Qwen через NeuralDeep или платный ProxyAPI. По умолчанию ввод локальный.",
-  "notes_en": "Smoother settings, persistent Pomodoro controls, clearer task defaults and a larger send arrow. Optional Qwen via NeuralDeep or paid ProxyAPI. Local input by default."
+  "sha256": "0b7096835b6f1cad9124ffe34972d4b76fa90eb1aa6de50f262f79093dee94da",
+  "notes": "Исправлен пустой чат после уточнения. Выбирайте сохранённые ключи одним нажатием. В режиме Qwen ₽ каждая отправка платная без повторного подтверждения, включая ключи из v0.7.2.",
+  "notes_en": "Fixed blank chat after follow-up questions. Switch saved keys with one tap. Each Qwen ₽ message is billed without further confirmation, including keys saved in v0.7.2."
 }

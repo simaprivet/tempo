@@ -33,11 +33,14 @@ final class Composer {
     final Pager pager;
     final View marker;
     boolean expanded;
+    Qwen pending;
     String tr(String ru,String en){return a.english?en:ru;}
     Composer(Editor e,LinearLayout form){
         a=e.a;editor=e;dialog=e.dialog;manual=form;state=a.draft;
         chat=a.box(false);bar=a.box(true);body=a.box(false);summary=a.box(true);
-        scroller=new ScrollView(a);pager=new Pager();
+        scroller=new ScrollView(a){
+            public boolean dispatchTouchEvent(MotionEvent event){return pending!=null||super.dispatchTouchEvent(event);}
+        };pager=new Pager();
         first=tab(tr("Чат","Chat"),false);last=tab(tr("Дело","Task"),true);
         marker=new View(a);marker.setBackground(a.bg(a.accent,18));
         message=new EditText(a);send=new TextView(a){
@@ -73,6 +76,7 @@ final class Composer {
         }
         protected void onLayout(boolean change,int l,int t,int r,int b){super.onLayout(change,l,t,r,b);position(pos);}
         void settle(boolean next){
+            if(pending!=null)return;
             if(animation!=null)animation.cancel();
             task=next;drag=false;
             first.setSelected(!task);last.setSelected(task);
@@ -82,6 +86,7 @@ final class Composer {
             keyboard(task);
         }
         public boolean onInterceptTouchEvent(MotionEvent e){
+            if(pending!=null)return false;
             if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
                 drag=false;startX=e.getX();startY=e.getY();
             }else if(e.getActionMasked()==MotionEvent.ACTION_MOVE){
@@ -144,7 +149,7 @@ final class Composer {
         send.setContentDescription(tr("Отправить","Send"));bar.addView(send,a.dp(42),a.dp(42));
         footer.addView(bar);a.space(footer,8);footer.addView(apply);
         dialog.setContentView(root);dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
-        shell.setFocusableInTouchMode(true);shell.requestFocus();draw();dialog.show();
+        shell.setFocusableInTouchMode(true);shell.requestFocus();draw();dialog.setOnDismissListener(d->{if(pending!=null){pending.cancel();pending=null;}});dialog.show();
         pager.settle(pager.task);
         root.setTranslationY(a.dp(32));root.setAlpha(.2f);root.animate().alpha(1).translationY(0).setDuration(210).start();
     }
@@ -187,7 +192,7 @@ final class Composer {
                 body.addView(a.text(tr("Опишите дела на один день. Перед добавлением можно изменить черновик.","Describe a day. You can edit the draft before adding tasks."),15,a.mut,false));
                 a.space(body,16);
             }else{
-                a.fill(summary,new View(a));
+                summary.addView(new Space(a),new LinearLayout.LayoutParams(0,0,1));
                 TextView clear=a.button(tr("Очистить","Clear"),false,()->a.ask(tr("Очистить диалог?","Clear conversation?"),tr("Реплики удалятся с устройства.","Messages will be removed from this device."),()->{state.turns.clear();draw();}));
                 clear.setBackground(null);summary.addView(clear);
             }
@@ -339,6 +344,18 @@ final class Composer {
         if(title.isEmpty())throw new IllegalArgumentException();
         t.title=title;return t;
     }
+    void waitFor(Qwen request){
+        pending=request;message.setEnabled(false);send.setEnabled(false);send.setAlpha(.45f);
+        summary.removeAllViews();
+        TextView status=a.text(request.service()+"  ·  "+tr("Думаю…","Thinking…"),14,a.accent,false);
+        a.pad(status,7,0);a.fill(summary,status);
+        TextView cancel=a.button(a.tr("Отмена"),false,()->{request.cancel();finishRequest(request);});
+        cancel.setBackground(null);summary.addView(cancel);
+    }
+    boolean finishRequest(Qwen request){
+        if(pending!=request||!dialog.isShowing())return false;
+        pending=null;message.setEnabled(true);draw();return true;
+    }
     void receive(String raw,Qwen.Answer answer){
         Runnable accept=()->{
             if(!dialog.isShowing())return;
@@ -358,15 +375,21 @@ final class Composer {
         if(!answer.items.isEmpty()&&!state.rows.isEmpty()){
             StringBuilder preview=new StringBuilder(a.fmt(answer.day,"d MMMM yyyy"));
             for(Task t:answer.items)preview.append("\n").append(t.time).append("  ").append(t.title).append(" · ").append(Quick.length(a,t.minutes));
-            a.ask(tr("Заменить черновик?","Replace draft?"),preview.toString(),accept);
+            Sheet confirm=new Sheet(a,tr("Заменить черновик?","Replace draft?"));
+            ScrollView list=new ScrollView(a);
+            list.addView(a.text(preview.toString(),14,a.mut,false));
+            confirm.body.addView(list,MATCH_PARENT,Math.min(a.dp(132),a.dp(25)*(1+answer.items.size())));
+            a.space(confirm.body,10);
+            confirm.done(tr("Заменить","Replace"),()->{confirm.dialog.dismiss();accept.run();});
+            confirm.show();
         }else accept.run();
     }
     void submit(){
+        if(pending!=null)return;
         String raw=state.input.trim();if(raw.isEmpty())return;
         Qwen q=new Qwen(a);if(q.enabled()){
             keyboard(false);
-            if(q.proxy)a.ask(tr("Отправить через ProxyAPI?","Send via ProxyAPI?"),tr("Стоимость запроса спишется с баланса ProxyAPI.","This request will charge your ProxyAPI balance."),()->q.send(this,raw));
-            else q.send(this,raw);
+            q.send(this,raw);
             return;
         }
         ArrayList<Task> items=new ArrayList<>();
