@@ -1,9 +1,9 @@
 {
-  "version": "0.7.5",
+  "version": "0.7.6",
   "stableVersion": "0.7.0",
-  "code": 705,
-  "size": 152158,
-  "sha256": "96f23a49e609eb57d27c3344aca22e180d60076921903616772da6899fccc358",
-  "notes": "Дата закреплена вверху чата, стрелка отправки стала тоньше. В настройках ProxyAPI можно проверить ключ без генерации и отправки переписки.",
-  "notes_en": "Pinned the date above chat and refined the send arrow. Check your ProxyAPI key without sending messages or generating text."
+  "code": 706,
+  "size": 156251,
+  "sha256": "4358a41e51647f99ba2b661a934139f21bab0b64ecc80ce1d277e0a4adb6431f",
+  "notes": "План на несколько дней в одном чате. Проверка пересечений и подбор свободного времени на устройстве. В разделе API можно указать свой адрес и модель.",
+  "notes_en": "Multi-day chat drafts, local conflict checks and alternative times. Set your own compatible API URL and model."
 }

@@ -43,6 +43,22 @@ public class QwenTest {
             check(Qwen.reason(new java.io.ByteArrayInputStream(body.getBytes())).equals(reason.toLowerCase(Locale.ROOT)));
         }
         check(Qwen.reason(new java.io.ByteArrayInputStream(sample.getBytes())).isEmpty());
+        check(Qwen.endpoint("https://example.org/v1/chat/completions").equals("https://example.org/v1/"));
+        check(Qwen.endpoint("https://name@example.org/v1/").isEmpty());
+        check(Qwen.endpoint("https://example.org/v1?x=y").isEmpty());
+        check(Qwen.endpoint("http://example.org/v1").isEmpty());
+        check(Qwen.validToken("example-token")&&Qwen.validModel("example/name:version"));
+        Qwen.Answer multi=Qwen.parse(plan.replace("\"time\":\"after\"","\"day\":\"after_tomorrow\",\"time\":\"00:30\""),now,now,25);
+        check(multi.items.get(0).date.equals("2027-01-01")&&multi.items.get(1).date.equals("2027-01-02"));
+        Task target=multi.items.get(1),occupied=new Task(),late=new Task();
+        occupied.date=target.date;occupied.time="00:20";occupied.minutes=45;
+        late.date=target.date;late.time="01:20";late.minutes=15;
+        List<Task> saved=Arrays.asList(occupied),draft=Arrays.asList(late,target);
+        check(Composer.alternative(target,saved,draft,Collections.emptySet(),0).equals("01:35"));
+        check(Composer.alternative(target,saved,draft,Collections.singleton(late),0).equals("01:05"));
+        occupied.date="2027-01-01";occupied.time="23:45";occupied.minutes=60;
+        check(Composer.alternative(target,saved,draft,Collections.emptySet(),0).equals("00:45"));
+        check(target.time.equals("00:30"));
         System.out.println("Qwen offline tests passed");
     }
 }

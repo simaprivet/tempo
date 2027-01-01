@@ -194,13 +194,24 @@ final class Composer {
         apply.setVisibility(typing||state.rows.isEmpty()?View.GONE:View.VISIBLE);
     }
     LocalDate day(){return state.day==null?(a.tab==1?a.day:LocalDate.now()):state.day;}
+    boolean multi(){return state.rows.size()>1&&!state.rows.get(0).date.equals(state.rows.get(state.rows.size()-1).date);}
+    void syncDay(){if(!state.rows.isEmpty())state.day=LocalDate.parse(state.rows.get(0).date);}
     String date(){
+        if(multi())return a.fmt(day(),"d MMM")+" – "+a.fmt(LocalDate.parse(state.rows.get(state.rows.size()-1).date),"d MMM yyyy")+"  ⌄";
         LocalDate d=day();
         String when=d.equals(LocalDate.now())?a.tr("Сегодня"):d.equals(LocalDate.now().plusDays(1))?a.tr("Завтра"):a.fmt(d,"EEE");
         return when+", "+a.fmt(d,"d MMMM")+"  ⌄";
     }
     void datePicker(){
-        Sheet.date(a,day(),d->{state.day=d;for(Task t:state.rows)t.date=d.toString();draw();});
+        Sheet.date(a,day(),d->{
+            long shift=d.toEpochDay()-day().toEpochDay();
+            Runnable change=()->{
+                for(Task t:state.rows)t.date=LocalDate.parse(t.date).plusDays(shift).toString();
+                state.day=d;draw();
+            };
+            if(multi()&&shift!=0)a.ask(tr("Сдвинуть весь план?","Shift the whole plan?"),tr("Первый день · ","First day · ")+a.fmt(d,"d MMMM yyyy"),change);
+            else change.run();
+        });
     }
     void draw(){
         body.removeAllViews();summary.removeAllViews();ready();
@@ -210,7 +221,7 @@ final class Composer {
         body.setGravity(empty&&!state.turns.isEmpty()?Gravity.BOTTOM:Gravity.TOP);
         Qwen q=new Qwen(a);
         boolean ai=q.enabled();
-        TextView mode=a.text(ai?(q.proxy?"Qwen ₽  ⌄":"Qwen  ⌄"):tr("Локально  ⌄","Local  ⌄"),14,a.accent,true);
+        TextView mode=a.text(ai?(q.proxy?"API  ⌄":"Qwen  ⌄"):tr("Локально  ⌄","Local  ⌄"),14,a.accent,true);
         mode.setMinHeight(a.dp(44));mode.setGravity(Gravity.CENTER_VERTICAL);a.pad(mode,7,0);
         a.hit(mode,()->q.setup(this::draw));summary.addView(mode);
         if(expanded||empty)for(int i=0;i<state.turns.size();i++){
@@ -223,11 +234,11 @@ final class Composer {
             if(mine)lp.leftMargin=a.dp(28);else lp.rightMargin=a.dp(28);
             body.addView(line,lp);a.space(body,10);
         }
-        message.setHint(ai?tr("Написать Qwen","Message Qwen"):empty?tr("Список дел","Task list"):tr("Добавить ещё","Add more"));
+        message.setHint(ai?(q.proxy?tr("Сообщение","Message"):tr("Написать Qwen","Message Qwen")):empty?tr("Список дел","Task list"):tr("Добавить ещё","Add more"));
         if(empty&&(ai||!state.turns.isEmpty())){
             if(state.turns.isEmpty()){
                 a.space(body,40);body.addView(a.text(tr("Что запланируем?","What’s the plan?"),19,a.ink,true));a.space(body,10);
-                body.addView(a.text(tr("Опишите дела на один день. Перед добавлением можно изменить черновик.","Describe a day. You can edit the draft before adding tasks."),15,a.mut,false));
+                body.addView(a.text(tr("Опишите дела на день или неделю. Tempo проверит пересечения перед добавлением.","Describe a day or week. Tempo will check for overlaps."),15,a.mut,false));
                 a.space(body,16);
             }else{
                 summary.addView(new Space(a),new LinearLayout.LayoutParams(0,0,1));
@@ -254,7 +265,14 @@ final class Composer {
             body.addView(a.text(tr("Черновик","Draft")+"  ·  "+n+tr(" из "," of ")+state.rows.size()+"  ·  "+Quick.length(a,minutes),14,a.mut,false));
             a.space(body,18);
             Task prev=null;
+            String group="";
             for(Task t:state.rows){
+                if(!group.equals(t.date)){
+                    group=t.date;prev=null;
+                    if(multi()){
+                        a.space(body,6);body.addView(a.text(a.fmt(LocalDate.parse(group),"EEE, d MMMM"),15,a.accent,true));a.space(body,10);
+                    }
+                }
                 if(!state.off.contains(t)&&prev!=null&&!prev.time.isEmpty()&&!t.time.isEmpty()){
                     long gap=(t.at()-prev.at())/60000-prev.minutes;
                     long end=prev.at()+prev.minutes*60000L;
@@ -315,6 +333,7 @@ final class Composer {
                                 View target=body.getChildAt(j);
                                 if(target.getTag() instanceof Task&&target!=row&&y>=target.getTop()&&y<=target.getBottom()){
                                     Task other=(Task)target.getTag();String time=t.time;t.time=other.time;other.time=time;
+                                    String date=t.date;t.date=other.date;other.date=date;
                                     Collections.swap(state.rows,state.rows.indexOf(t),state.rows.indexOf(other));draw();break;
                                 }
                             }
@@ -331,24 +350,55 @@ final class Composer {
         Task conflict=selected?busy(t):null;
         if(conflict!=null){
             a.space(info,4);info.addView(a.text(tr("Совпадение · ","Overlap · ")+conflict.title,13,a.clay,false));
+            if(!t.time.isEmpty()&&!PlanTemplate.duplicate(t,conflict)){
+                String slot=alternative(t,a.tasks,state.rows,state.off,System.currentTimeMillis());
+                if(!slot.isEmpty()){
+                    a.space(info,6);
+                    TextView suggest=a.button(tr("На ","Move to ")+slot,false,()->{t.time=slot;sort();draw();});
+                    suggest.setTextColor(a.accent);info.addView(suggest);
+                }else info.addView(a.text(tr("Позже нет места. Выберите другую дату.","No later slot. Choose another date."),13,a.mut,false));
+            }
         }
         CheckBox b=new CheckBox(a);b.setChecked(selected);b.setButtonTintList(android.content.res.ColorStateList.valueOf(a.accent));
         b.setContentDescription(t.title);card.addView(b,a.dp(42),a.dp(50));
         b.setOnCheckedChangeListener((v,on)->{if(on)state.off.remove(t);else state.off.add(t);draw();});
         info.setAlpha(selected?1:.5f);
     }
-    void sort(){state.rows.sort(Task.ORDER);}
+    static String alternative(Task task,List<Task> saved,List<Task> draft,Set<Task> off,long now){
+        if(task.time.isEmpty())return "";
+        ZoneId zone=ZoneId.systemDefault();
+        long limit=LocalDate.parse(task.date).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli();
+        long start=Math.max(task.at(),((now+59999)/60000)*60000);
+        long length=60000L*Math.max(task.minutes,1);
+        List<long[]> spans=new ArrayList<>();
+        for(List<Task> list:Arrays.asList(saved,draft))for(Task x:list){
+            if(x==task||off.contains(x)||x.trash||x.status.equals(Main.status[4])||x.kind.equals(Main.kinds[3])||
+                x.time.isEmpty()||x.date.isEmpty()||x.date.compareTo(task.date)>0)continue;
+            long from=x.at(),until=from+60000L*Math.max(1,x.minutes);
+            if(until>start&&from<limit)spans.add(new long[]{from,until});
+        }
+        spans.sort(Comparator.comparingLong(x->x[0]));
+        for(long[] span:spans){
+            if(start+length<=span[0])break;
+            start=Math.max(start,span[1]);
+        }
+        return start+length>limit?"":Instant.ofEpochMilli(start).atZone(zone).toLocalTime().toString();
+    }
+    void sort(){state.rows.sort(Task.ORDER);syncDay();}
     void edit(Task t){
         Sheet s=new Sheet(a,tr("Дело","Task"));EditText title=Sheet.input(a,a.tr("Название дела"));title.setText(t.title);s.add(title);
+        LocalDate[] when={LocalDate.parse(t.date)};
+        TextView date=a.button(a.fmt(when[0],"d MMMM yyyy"),false,()->{});
+        a.hit(date,()->Sheet.date(a,when[0],d->{when[0]=d;date.setText(a.fmt(d,"d MMMM yyyy"));}));s.add(date);
         int[] minutes={t.minutes};
         TextView length=a.button(Quick.length(a,t.minutes),false,()->{});
         a.hit(length,()->Quick.duration(a,minutes[0],n->{minutes[0]=n;length.setText(Quick.length(a,n));}));s.add(length);
         s.add(a.button(tr("Убрать из плана","Remove from plan"),false,()->{
-            s.dialog.dismiss();state.rows.remove(t);state.off.remove(t);draw();
+            s.dialog.dismiss();state.rows.remove(t);state.off.remove(t);syncDay();draw();
         }));
         s.done(a.tr("Применить"),()->{
             String name=title.getText().toString().trim();if(name.isEmpty()){title.setError(a.tr("Введите название"));return;}
-            t.title=name;t.minutes=minutes[0];s.dialog.dismiss();draw();
+            t.title=name;t.minutes=minutes[0];t.date=when[0].toString();sort();s.dialog.dismiss();draw();
         });s.show();
     }
     Task busy(Task t){
@@ -434,8 +484,15 @@ final class Composer {
             reveal(false);
         };
         if(!answer.items.isEmpty()&&!state.rows.isEmpty()){
-            StringBuilder preview=new StringBuilder(a.fmt(answer.day,"d MMMM yyyy"));
-            for(Task t:answer.items)preview.append("\n").append(t.time).append("  ").append(t.title).append(" · ").append(Quick.length(a,t.minutes));
+            StringBuilder preview=new StringBuilder();
+            String group="";
+            for(Task t:answer.items){
+                if(!t.date.equals(group)){
+                    if(preview.length()>0)preview.append("\n");
+                    group=t.date;preview.append(a.fmt(LocalDate.parse(group),"d MMMM yyyy"));
+                }
+                preview.append("\n").append(t.time).append("  ").append(t.title).append(" · ").append(Quick.length(a,t.minutes));
+            }
             Sheet confirm=new Sheet(a,tr("Заменить черновик?","Replace draft?"));
             ScrollView list=new ScrollView(a);
             list.addView(a.text(preview.toString(),14,a.mut,false));
@@ -479,7 +536,7 @@ final class Composer {
             if(!dialog.isShowing()||state.rows.isEmpty()||!state.input.trim().isEmpty())return;
             List<Task> merged=new ArrayList<>(a.tasks);merged.addAll(chosen);
             try{a.db.save(merged);}catch(RuntimeException failure){a.toast(tr("Не удалось сохранить","Could not save"));return;}
-            a.tasks.addAll(chosen);dialog.dismiss();a.day=day();state.clear();a.tab=a.day.equals(LocalDate.now())?0:1;a.filter="";
+            a.tasks.addAll(chosen);dialog.dismiss();a.day=LocalDate.parse(chosen.get(0).date);state.clear();a.tab=a.day.equals(LocalDate.now())?0:1;a.filter="";
             Alerts.schedule(a,a.tasks);AgendaWidget.refresh(a,a.tasks);a.render(0,false);
         };
         if(chosen.stream().anyMatch(t->busy(t)!=null))a.ask(tr("Добавить всё равно?","Add anyway?"),tr("Есть совпадающие дела или пересечения по времени.","Some tasks overlap or already exist."),commit);
