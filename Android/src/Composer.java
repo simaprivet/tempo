@@ -55,7 +55,7 @@ final class Composer {
     final Dialog dialog;
     final State state;
     final LinearLayout chat,manual,body,bar,summary;
-    final TextView first,last,send,apply;
+    final TextView first,last,send,apply,dayChip;
     final ScrollView scroller;
     final EditText message;
     final Pager pager;
@@ -69,12 +69,15 @@ final class Composer {
             public boolean dispatchTouchEvent(MotionEvent event){return state.pending!=null||super.dispatchTouchEvent(event);}
         };pager=new Pager();
         first=tab(tr("Чат","Chat"),false);last=tab(tr("Дело","Task"),true);
+        dayChip=a.button("",false,this::datePicker);
+        dayChip.setTextSize(14);dayChip.setMinHeight(a.dp(40));dayChip.setBackground(a.bg(a.pane,19));
+        a.pad(dayChip,16,6);
         marker=new View(a);marker.setBackground(a.bg(a.accent,18));
         message=new EditText(a);send=new TextView(a){
             final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
             protected void onDraw(Canvas c){
-                float x=getWidth()/2f,y=getHeight()/2f,h=a.dp(10),w=a.dp(8);
-                pen.setColor(a.on);pen.setStrokeWidth(a.dp(1)*2.4f);pen.setStrokeCap(Paint.Cap.ROUND);
+                float x=getWidth()/2f,y=getHeight()/2f,h=a.dp(8),w=a.dp(7);
+                pen.setColor(a.on);pen.setStrokeWidth(getResources().getDisplayMetrics().density*1.65f);pen.setStrokeCap(Paint.Cap.ROUND);
                 c.drawLine(x,y+h,x,y-h,pen);
                 c.drawLine(x-w,y-h+w,x,y-h,pen);c.drawLine(x+w,y-h+w,x,y-h,pen);
             }
@@ -160,6 +163,9 @@ final class Composer {
         shell.addView(pager,new LinearLayout.LayoutParams(MATCH_PARENT,0,1));
         pager.addView(chat,MATCH_PARENT,MATCH_PARENT);pager.addView(manual,MATCH_PARENT,MATCH_PARENT);
         scroller.setVerticalScrollBarEnabled(false);scroller.addView(body);a.pad(body,16,6);
+        LinearLayout.LayoutParams chip=new LinearLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT);
+        chip.gravity=Gravity.CENTER_HORIZONTAL;chip.setMargins(a.dp(16),a.dp(3),a.dp(16),a.dp(6));
+        chat.addView(dayChip,chip);
         chat.addView(scroller,new LinearLayout.LayoutParams(MATCH_PARENT,0,1));
         LinearLayout footer=a.box(false);a.pad(footer,14,9);chat.addView(footer);
         footer.addView(summary);bar.setBackground(a.bg(a.pane,23));a.pad(bar,5,4);
@@ -198,6 +204,7 @@ final class Composer {
     }
     void draw(){
         body.removeAllViews();summary.removeAllViews();ready();
+        dayChip.setText(date());dayChip.setEnabled(state.pending==null);
         boolean empty=state.rows.isEmpty();
         scroller.setFillViewport(empty&&!state.turns.isEmpty());
         body.setGravity(empty&&!state.turns.isEmpty()?Gravity.BOTTOM:Gravity.TOP);
@@ -227,13 +234,11 @@ final class Composer {
                 TextView clear=a.button(tr("Очистить","Clear"),false,()->a.ask(tr("Очистить диалог?","Clear conversation?"),tr("Реплики удалятся с устройства.","Messages will be removed from this device."),()->{state.clearHistory();draw();}));
                 clear.setBackground(null);summary.addView(clear);
             }
-            body.addView(a.button(date(),false,this::datePicker));
         }else if(empty){
             a.space(body,40);
             body.addView(a.text(tr("Что запланируем?","What’s the plan?"),20,a.ink,true));a.space(body,10);
             body.addView(a.text(tr("По одному делу в строке. Время и длительность можно пропустить.","One task per line. Time and duration are optional."),14,a.mut,false));
             a.space(body,18);
-            TextView date=a.button(date(),false,this::datePicker);date.setBackground(a.bg(a.pane,17));body.addView(date);a.space(body,14);
             String example=tr("17:00 Английский 1 ч\n18:30 Тренировка 45 мин\n20:00 Чтение 30 мин","17:00 English 1 h\n18:30 Workout 45 min\n20:00 Reading 30 min");
             LinearLayout panel=a.panel(body);
             panel.addView(a.text(tr("Пример","Example"),13,a.accent,true));a.space(panel,8);
@@ -244,7 +249,6 @@ final class Composer {
             }));
 
         }else{
-            TextView date=a.text(date(),20,a.ink,true);date.setMinHeight(a.dp(44));date.setGravity(Gravity.CENTER_VERTICAL);a.hit(date,this::datePicker);body.addView(date);
             int minutes=0,n=0;
             for(Task t:state.rows)if(!state.off.contains(t)){minutes+=t.minutes;n++;}
             body.addView(a.text(tr("Черновик","Draft")+"  ·  "+n+tr(" из "," of ")+state.rows.size()+"  ·  "+Quick.length(a,minutes),14,a.mut,false));
@@ -379,10 +383,10 @@ final class Composer {
                 last.getViewTreeObserver().removeOnPreDrawListener(this);
                 if(last.getParent()!=body)return true;
                 int top=last.getTop();
-                scroller.scrollTo(0,Math.max(0,top-Math.max(a.dp(12),scroller.getHeight()-last.getHeight()-a.dp(70))));
+                scroller.scrollTo(0,Math.max(0,top-Math.max(a.dp(12),scroller.getHeight()-last.getHeight()-a.dp(12))));
                 if(animate&&last.getHeight()<scroller.getHeight()){
                     last.setPivotX(last.getWidth());last.setPivotY(last.getHeight());
-                    last.setTranslationY(Math.min(a.dp(90),Math.max(a.dp(18),scroller.getHeight()-last.getBottom()+scroller.getScrollY())));
+                    last.setTranslationY(Math.min(a.dp(90),Math.max(a.dp(50),scroller.getHeight()-last.getBottom()+scroller.getScrollY())));
                     last.setScaleX(.88f);last.setScaleY(.88f);last.setAlpha(.2f);
                     last.animate().translationY(0).scaleX(1).scaleY(1).alpha(1)
                         .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).setDuration(235).start();

@@ -35,6 +35,14 @@ public class QwenTest {
         check(session.rows.isEmpty()&&session.turns.size()==1&&session.context(false).isEmpty());
         session.clearHistory();
         check(session.turns.isEmpty()&&session.context(true).isEmpty());
+        String sample="sk-"+"xxxxxxxxxxxxxxxx";
+        check(Qwen.tokenText("  Authorization: Bearer "+sample+"  ").equals(sample));
+        check(Qwen.validToken(sample)&&!Qwen.validToken(sample+"***"));
+        for(String reason:new String[]{"Invalid API Key","User is banned","IP address not allowed","Model not allowed"}){
+            String body=new JSONObject().put("error",reason).put("secret",sample).toString();
+            check(Qwen.reason(new java.io.ByteArrayInputStream(body.getBytes())).equals(reason.toLowerCase(Locale.ROOT)));
+        }
+        check(Qwen.reason(new java.io.ByteArrayInputStream(sample.getBytes())).isEmpty());
         System.out.println("Qwen offline tests passed");
     }
 }

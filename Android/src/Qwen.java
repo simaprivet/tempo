@@ -90,6 +90,49 @@ final class Qwen {
         choice.edit().putBoolean("proxy",proxy).putBoolean("enabled",true).apply();
         done.run();
     }
+    static String tokenText(String input){
+        return input.trim().replaceFirst("(?i)^(?:Authorization:\\s*)?Bearer\\s+","").trim();
+    }
+    static boolean validToken(String token){
+        return token.matches("sk-[!-~]{8,512}")&&!token.contains("***")&&!token.contains("...");
+    }
+    void proxyCheck(Sheet s,EditText key){
+        TextView check=a.button(tr("Проверить ключ","Check key"),false,()->{});
+        TextView result=a.text("",14,a.mut,false);
+        result.setVisibility(View.GONE);
+        s.add(check);s.body.addView(result);
+        key.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence t,int start,int count,int after){}
+            public void onTextChanged(CharSequence t,int start,int before,int count){}
+            public void afterTextChanged(android.text.Editable t){result.setVisibility(View.GONE);}
+        });
+        a.hit(check,()->{
+            String typed=tokenText(key.getText().toString());
+            boolean saved=typed.isEmpty()&&connected();
+            result.setVisibility(View.VISIBLE);
+            if(!saved&&!validToken(typed)){
+                result.setText(tr("Вставьте полный ключ ProxyAPI.","Paste the complete ProxyAPI key."));return;
+            }
+            check.setEnabled(false);
+            result.setText(tr("Проверяю доступ к модели…","Checking access…"));
+            new Thread(()->{
+                String status;
+                try{
+                    JSONObject model=call(saved?read():typed,"models/"+PROXY_MODEL,null);
+                    if(!PROXY_MODEL.equals(model.optString("id")))throw new JSONException("model");
+                    status=tr("Ключ принят. Модель найдена. Генерация не запускалась.","Key accepted. Model found. No generation requested.");
+                }catch(Exception e){status=error(e);}
+                String label=status;
+                a.runOnUiThread(()->{
+                    if(!s.dialog.isShowing()||a.isDestroyed())return;
+                    check.setEnabled(true);
+                    if(typed.equals(tokenText(key.getText().toString()))){
+                        result.setText(label);result.setVisibility(View.VISIBLE);
+                    }
+                });
+            }).start();
+        });
+    }
     void configure(Runnable done){
         Sheet s=new Sheet(a,service());
         s.dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -100,6 +143,7 @@ final class Qwen {
         key.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         key.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         s.add(key);
+        if(proxy)proxyCheck(s,key);
         s.explain(proxy?tr("Каждая отправка платная, без повторного подтверждения. Задайте бюджет для "+PROXY_MODEL,"Each send is billed without further confirmation. Set a budget for "+PROXY_MODEL):tr("Используйте личный ключ Free в режиме «Подписка». Режим «Кошелёк» может списывать деньги.","Use a personal Free key in Subscription mode. Wallet mode can incur charges."));
         CheckBox free=new CheckBox(a);free.setText(proxy?tr("Согласен на платные запросы","Allow paid requests"):tr("Проверил тариф Free и режим ключа","I checked the Free plan and key mode"));free.setTextColor(a.ink);
         free.setButtonTintList(android.content.res.ColorStateList.valueOf(a.accent));s.add(free);
@@ -125,8 +169,8 @@ final class Qwen {
                 })));
         }
         s.done(tr("Включить Qwen","Enable Qwen"),()->{
-            String token=key.getText().toString().trim();
-            if((!connected()||!token.isEmpty())&&!token.matches("sk-[!-~]{8,512}")){s.fail(tr("Проверьте ключ","Check your key"));return;}
+            String token=tokenText(key.getText().toString());
+            if((!connected()||!token.isEmpty())&&!validToken(token)){s.fail(tr("Проверьте ключ","Check your key"));return;}
             if(!token.isEmpty()&&!free.isChecked()){s.fail(tr("Подтвердите режим ключа","Confirm your key mode"));return;}
             if(!token.isEmpty()){
                 try{store(token);}catch(Exception e){s.fail(tr("Не удалось сохранить ключ","Could not save key"));return;}
@@ -205,7 +249,22 @@ final class Qwen {
     volatile HttpsURLConnection active;
     static final class HttpError extends IOException{
         final int code;
-        HttpError(int code){this.code=code;}
+        final String reason;
+        HttpError(int code){this(code,"");}
+        HttpError(int code,String reason){this.code=code;this.reason=reason;}
+    }
+    static String reason(InputStream stream){
+        if(stream==null)return "";
+        try(InputStream in=stream){
+            byte[] buf=new byte[4096];int size=0;
+            while(size<buf.length){
+                int n=in.read(buf,size,buf.length-size);if(n<=0)break;size+=n;
+            }
+            String body=new String(buf,0,size,StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+            for(String label:new String[]{"invalid api key","user is banned","ip address not allowed","model not allowed"})
+                if(body.contains(label))return label;
+        }catch(IOException ignored){}
+        return "";
     }
     JSONObject call(String token,String path,JSONObject body)throws Exception{
         HttpsURLConnection c=(HttpsURLConnection)new URL((proxy?"https://api.proxyapi.ru/v1/":"https://api.neuraldeep.ru/v1/")+path).openConnection();
@@ -220,7 +279,7 @@ final class Qwen {
                 c.setRequestProperty("Content-Type","application/json");
                 try(OutputStream out=c.getOutputStream()){out.write(bytes);}
             }
-            int code=c.getResponseCode();if(code!=200)throw new HttpError(code);
+            int code=c.getResponseCode();if(code!=200)throw new HttpError(code,proxy?reason(c.getErrorStream()):"");
             try(InputStream in=c.getInputStream()){
                 ByteArrayOutputStream data=new ByteArrayOutputStream();byte[] buf=new byte[4096];
                 for(int n;(n=in.read(buf))!=-1;){if(data.size()+n>262144)throw new IOException();data.write(buf,0,n);}
@@ -262,6 +321,11 @@ final class Qwen {
         if(e instanceof HttpError){
             int code=((HttpError)e).code;
             String label=service()+" · HTTP "+code+"\n";
+            String detail=((HttpError)e).reason;
+            if(code==401&&detail.equals("user is banned"))return label+tr("Аккаунт заблокирован сервисом.","Account blocked by service.");
+            if(code==401&&detail.equals("invalid api key"))return label+tr("Ключ не распознан. Вставьте полный ключ ProxyAPI.","Key not recognized. Paste your full ProxyAPI key.");
+            if(code==403&&detail.equals("ip address not allowed"))return label+tr("IP вне списка разрешённых для ключа.","IP address not allowed for this key.");
+            if(code==403&&detail.equals("model not allowed"))return label+tr("Ключу недоступна модель ","Model not allowed for key: ")+PROXY_MODEL;
             if(code==401)return label+tr("Сервис отклонил авторизацию. Проверьте ключ.","Authorization rejected. Check your key.");
             if(code==403)return label+tr("Доступ запрещён. Проверьте разрешённые модели и ограничения ключа.","Access denied. Check allowed models and key restrictions.");
             if(code==402)return label+tr("Проверьте баланс и бюджет ключа.","Check balance and key budget.");
