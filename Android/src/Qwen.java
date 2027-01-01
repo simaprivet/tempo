@@ -80,8 +80,23 @@ final class Qwen {
         LinearLayout l=a.panel(host);a.caption(l,tr("Помощник","Assistant"));
         TextView btn=a.button("",false,()->{});l.addView(btn);
         Runnable paint=()->{Qwen current=new Qwen(a);btn.setText(current.enabled()?(current.proxy?"API":"Qwen  ·  NeuralDeep"):tr("Подключить ИИ","Connect AI"));};
+        TextView busy=a.button(tr("Занятость в чате","Busy times in chat"),false,()->{
+            Qwen current=new Qwen(a);if(current.enabled())current.availability(()->{});
+            else a.toast(tr("Сначала подключите помощника","Connect an assistant first"));
+        });
         paint.run();a.hit(btn,()->setup(paint));
         a.space(l,8);l.addView(a.button(tr("Память помощника","Assistant memory"),false,()->new AssistantMemory(a).settings()));
+        a.space(l,8);l.addView(busy);
+    }
+    void availability(Runnable done){
+        Sheet s=new Sheet(a,tr("Учитывать занятость?","Use busy times?"));
+        s.explain((proxy?base:service())+tr(" при отправке сообщений получит начало и конец занятых интервалов на выбранную или указанную дату. Для плана на неделю — до семи дней. Названия других дел и заметки не передаются. Выбор запомнится для этого подключения.",
+            " will receive busy intervals when sending messages for the requested or selected date, up to seven days for weekly plans. Other titles and notes stay private. Your choice is saved for this connection."));
+        for(boolean yes:new boolean[]{true,false})s.add(a.button(yes?tr("Учитывать","Use busy times"):tr("Только локальная проверка","Only check locally"),yes,()->{
+            prefs.edit().putInt("busyGeneration",generation).putBoolean("useBusy",yes).apply();
+            s.dialog.dismiss();done.run();
+        }));
+        s.show();
     }
     void setup(Runnable done){
         Sheet menu=new Sheet(a,tr("Режим чата","Chat mode"));
@@ -218,7 +233,7 @@ final class Qwen {
 
     static final class Answer {
         String reply;
-        LocalDate day;
+        LocalDate day,clarifyDay;
         final List<Task> items=new ArrayList<>();
     }
     static Answer parse(String raw,LocalDate today,LocalDate chosen,int minutes)throws Exception{
@@ -395,11 +410,21 @@ final class Qwen {
         JSONObject request;
         boolean editing=owner.state.editing();
         if(editing&&tasks.isEmpty()){a.toast(tr("Отметьте хотя бы одно дело","Select at least one task"));return;}
+        boolean replan=editing&&owner.state.replan;
+        LocalDate first=replan?day:DayPlanner.target(instruction,today,day);
+        int days=!replan&&instruction.matches("(?isu).*(?:недел|week).*")?7:1;
+        JSONArray slots=DayPlanner.smallTalk(text)&&tasks.isEmpty()&&owner.state.file==null?new JSONArray():DayPlanner.busy(a.tasks,editing?tasks:Collections.emptyList(),first,days);
+        if(slots.length()>0&&prefs.getInt("busyGeneration",-1)!=generation){
+            availability(()->send(owner,text,instruction,history,day));return;
+        }
+        boolean allowed=prefs.getInt("busyGeneration",-1)==generation&&prefs.getBoolean("useBusy",false);
+        if(allowed&&slots.length()>100){a.toast(tr("Слишком много интервалов. Выберите один день.","Too many intervals. Select one day."));return;}
         try{
             if(!history.isEmpty())tasks.clear();
             request=request(text,today,day,history.isEmpty()?owner.state.context(proxy):Collections.emptyList(),tasks,prefs.getInt("mode",0),a.english);
             if(editing)ScheduleEdit.prepare(request,tasks,instruction,today,day,a.english);
             AssistantMemory.attach(request,new AssistantMemory(a).active(this),history,day);
+            DayPlanner.attach(request,allowed?slots:null,LocalDateTime.now(),replan);
         }
         catch(JSONException e){a.toast(error(e));return;}
         ChatFile attachment=owner.state.file;
@@ -413,6 +438,12 @@ final class Qwen {
                 if(attachment!=null)attachment.attach(request);
                 JSONObject out=call(key,"chat/completions",request);
                 Answer answer=decode(out,today,day,a.prefs.getInt("defaultMinutes",30),a.english,editing?tasks:null);
+                if(answer.items.isEmpty()&&answer.reply.contains("?")&&!editing&&tasks.isEmpty())answer.clarifyDay=first;
+                if(replan&&!DayPlanner.valid(tasks,answer.items,LocalDateTime.now())){
+                    answer.items.clear();
+                    answer.reply=tr("Не удалось уложить дела в оставшееся время без изменения даты или длительности. Когда можно начать и какие дела оставить на этот день?",
+                        "I couldn't fit the changes without changing dates or durations. When can you start and which tasks should stay on that day?");
+                }
                 if(!history.isEmpty()&&AssistantMemory.singleTomorrow(text)&&!answer.items.isEmpty()&&
                         answer.items.stream().allMatch(t->t.date.equals(answer.day.toString()))){
                     answer.day=day;

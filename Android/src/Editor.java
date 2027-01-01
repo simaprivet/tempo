@@ -172,6 +172,24 @@ final class Editor {
             a.space(form,10);
             form.addView(a.button(a.tr("Перенести дело"),false,()->Sheet.move(a,Collections.singletonList(old),this)));
         }
+        if(old!=null&&ScheduleEdit.eligible(old)){
+            a.space(form,10);
+            form.addView(a.button(a.english?"Ask assistant":"Спросить помощника",false,()->{
+                Composer.State draft=a.draft;
+                if(draft.pending!=null||draft.deferred!=null||draft.loading||draft.file!=null||!draft.rows.isEmpty()||!draft.input.trim().isEmpty()){
+                    a.toast(a.english?"Finish the current chat draft first":"Сначала завершите текущий черновик в чате");return;
+                }
+                Qwen q=new Qwen(a);
+                if(!q.enabled()){q.setup(()->{});return;}
+                a.ask(a.english?"Open chat?":"Открыть чат?",a.english?
+                    "Uses the saved task. Unsaved edits will be lost. Sending shares its title, date, time and duration.":
+                    "В чат попадёт сохранённое дело. Несохранённые правки потеряются. При отправке сервис получит название, дату, время и длительность.",()->{
+                    draft.intent.clear();draft.fromCard=true;draft.replan=false;
+                    draft.rows.add(draft.edits.select(old));draft.day=LocalDate.parse(old.date);
+                    dialog.dismiss();a.compose();
+                });
+            }));
+        }
         Task.Slot previous=t.previous();
         if(old!=null&&previous!=null){
             a.space(form,10);

@@ -1,9 +1,9 @@
 {
-  "version": "0.7.11",
+  "version": "0.7.12",
   "stableVersion": "0.7.0",
-  "code": 711,
-  "size": 180828,
-  "sha256": "46a19369b6b6e5fc6f97ae6156d5d98c029d66f569a36fcb7d73b4f5c2732f92",
-  "notes": "При первом запуске можно описать свой день или пропустить знакомство. После обновления укажите занятость, дорогу и отдых в настройках памяти помощника.",
-  "notes_en": "New users can share their daily routine or skip setup. After updating, set your availability, commute and breaks in Assistant memory."
+  "code": 712,
+  "size": 189019,
+  "sha256": "bff8f90a09d9998d6f0655f6909137f55d575b105af48a368ca7e8e9c0661419",
+  "notes": "Попросите помощника перестроить остаток дня или откройте чат из карточки дела. В настройках можно разрешить учёт занятых интервалов.",
+  "notes_en": "Ask the assistant to replan the rest of the day or open chat from a task. Allow busy times in assistant settings."
 }

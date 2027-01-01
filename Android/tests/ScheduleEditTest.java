@@ -46,6 +46,36 @@ public class ScheduleEditTest {
         check(!intent.question.isEmpty());
         intent.resolve("Чтение",saved,day,day,false);
         check(intent.targets.size()==1&&intent.instruction.contains("вечер"));
+        String raw="Задержался на два часа, перестрой оставшийся день, тренировку обязательно оставь";
+        check(DayPlanner.replan(raw)&&DayPlanner.replan("Перепланируй остаток дня"));
+        check(!DayPlanner.replan("Перенеси чтение на завтра")&&!DayPlanner.replan("Сдвинь чтение на день"));
+        a.title="Тренировка";check(DayPlanner.keep(raw,a));
+        b.title="Reading";check(!DayPlanner.keep(raw,b));
+        b.date=a.date;b.strict=true;b.note="secret";b.time="11:15";
+        Task run=new Task(a.json());run.id="run";run.start=1;
+        Task done=new Task(a.json());done.id="done";done.status=Main.status[3];done.time="09:00";
+        Task night=new Task(a.json());night.id="night";night.date=day.minusDays(1).toString();night.time="23:45";
+        List<Task> all=Arrays.asList(a,b,run,done,night);
+        check(DayPlanner.remaining(all,day).equals(Collections.singletonList(a)));
+        JSONArray intervals=DayPlanner.busy(all,Collections.emptyList(),day,1);
+        check(intervals.length()==2&&intervals.getString(1).endsWith("11:45")&&intervals.getString(0).endsWith("00:15"));
+        check(DayPlanner.busy(Arrays.asList(a,b),Collections.singletonList(a),day,1).getString(0).contains("11:15"));
+        request=Qwen.request("plan",day,day,Collections.emptyList(),Collections.emptyList(),0,false);
+        DayPlanner.attach(request,intervals,day.atTime(10,0),true);
+        check(!request.toString().contains("Reading")&&!request.toString().contains("secret")&&request.toString().contains("11:45"));
+        Task patch=new Task(a.json());LocalDateTime now=day.atTime(12,0);
+        check(!DayPlanner.valid(all,Arrays.asList(patch),now));
+        patch.time="14:00";check(DayPlanner.valid(all,Arrays.asList(patch),now));
+        patch.minutes--;check(!DayPlanner.valid(all,Arrays.asList(patch),now));
+        patch.minutes++;patch.time="23:50";check(!DayPlanner.valid(all,Arrays.asList(patch),now));
+        patch.time="14:00";patch.date=day.plusDays(1).toString();check(!DayPlanner.valid(all,Arrays.asList(patch),now));
+        check(DayPlanner.target("на следующую неделю",day,day).equals(day.plusDays(3)));
+        check(DayPlanner.target("в субботу",day,day).equals(day.plusDays(1)));
+        check(DayPlanner.smallTalk("Привет!")&&!DayPlanner.smallTalk("Привет, составь план"));
+        request=Qwen.request("после 17:00",day,day,Arrays.asList("Перестрой день","Когда ты освободишься?"),rows,0,false);
+        ScheduleEdit.prepare(request,rows,"после 17:00",day,day,false);
+        JSONArray chat=request.getJSONArray("messages");
+        check(chat.length()==4&&chat.getJSONObject(2).getString("content").contains("освободишься")&&chat.getJSONObject(3).getString("content").contains("17:00"));
         System.out.println("Schedule edits OK");
     }
 }

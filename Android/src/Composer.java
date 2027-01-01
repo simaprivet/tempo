@@ -32,11 +32,11 @@ final class Composer {
         Qwen pending;
         String pendingText;
         ChatFile file;
-        boolean loading;
+        boolean loading,replan,fromCard;
         Qwen.Answer deferred;
         List<String> context(boolean paid){return paid?proxy:neural;}
         void clearHistory(){file=null;intent.clear();turns.clear();neural.clear();proxy.clear();}
-        void clear(){file=null;intent.clear();edits.originals.clear();day=null;input="";rows.clear();off.clear();}
+        void clear(){replan=fromCard=false;file=null;intent.clear();edits.originals.clear();day=null;input="";rows.clear();off.clear();}
         void complete(Qwen sender,String raw,Qwen.Answer answer,String error){
             if(sender!=pending)return;
             pending=null;pendingText=null;
@@ -45,6 +45,7 @@ final class Composer {
                 turns.add(new Entry(error,false));
             }else{
                 String reply=answer.reply;
+                if(answer.clarifyDay!=null&&rows.isEmpty())day=answer.clarifyDay;
                 if(!answer.items.isEmpty()||!reply.contains("?"))file=null;
                 turns.add(new Entry(reply,false));
                 if(sender.connected()&&sender.generation==sender.prefs.getInt("generation",0)){
@@ -107,7 +108,7 @@ final class Composer {
         boolean task,drag;
         float startX,startY,pos;
         ValueAnimator animation;
-        Pager(){super(Composer.this.a);task=state.pending==null&&state.deferred==null&&a.prefs.getBoolean("manualFirst",false);pos=task?1:0;}
+        Pager(){super(Composer.this.a);task=!state.fromCard&&state.pending==null&&state.deferred==null&&a.prefs.getBoolean("manualFirst",false);pos=task?1:0;}
         void position(float x){
             pos=Math.max(0,Math.min(1,x));chat.setTranslationX(-getWidth()*pos);manual.setTranslationX(getWidth()*(1-pos));
             marker.setTranslationX(first.getWidth()*pos);
@@ -201,7 +202,7 @@ final class Composer {
         picker.refresh();
         boolean typing=!state.loading&&state.pending==null&&(!state.input.trim().isEmpty()||state.file!=null);
         send.setEnabled(typing);send.setAlpha(typing?1:.45f);
-        apply.setVisibility(typing||state.loading||state.rows.isEmpty()?View.GONE:View.VISIBLE);
+        apply.setVisibility(typing||state.loading||state.rows.isEmpty()||state.fromCard&&state.rows.stream().noneMatch(t->!state.off.contains(t)&&state.edits.changed(t))?View.GONE:View.VISIBLE);
     }
     LocalDate day(){return state.day==null?(a.tab==1?a.day:LocalDate.now()):state.day;}
     boolean multi(){return state.rows.size()>1&&!state.rows.get(0).date.equals(state.rows.get(state.rows.size()-1).date);}
@@ -257,7 +258,7 @@ final class Composer {
             body.addView(line,lp);a.space(body,10);
         }
         message.setHint(ai?(q.proxy?tr("Сообщение","Message"):tr("Написать Qwen","Message Qwen")):empty?tr("Список дел","Task list"):tr("Добавить ещё","Add more"));
-        if(state.editing())message.setHint(tr("Что изменить?","What should change?"));
+        if(state.editing())message.setHint(state.fromCard?tr("Вопрос или правка","Question or change"):tr("Что изменить?","What should change?"));
         if(empty&&(ai||!state.turns.isEmpty())){
             if(state.turns.isEmpty()){
                 a.space(body,40);body.addView(a.text(tr("Что запланируем?","What’s the plan?"),19,a.ink,true));a.space(body,10);
@@ -317,6 +318,7 @@ final class Composer {
             clear.setBackground(null);a.pad(clear,5,0);clear.setTextSize(14);clear.setTextColor(a.clay);summary.addView(clear);
             int changed=state.editing()?(int)state.rows.stream().filter(t->!state.off.contains(t)&&state.edits.changed(t)).count():n;
             apply.setText((state.editing()?tr("Сохранить изменения","Save changes"):tr("Добавить","Add"))+"  ·  "+changed);
+            if(state.fromCard&&changed==0)apply.setVisibility(View.GONE);
             apply.setEnabled(changed>0);apply.setAlpha(changed>0?1:.45f);
         }
     }
@@ -425,7 +427,7 @@ final class Composer {
         TextView length=a.button(Quick.length(a,t.minutes),false,()->{});
         a.hit(length,()->Quick.duration(a,minutes[0],n->{minutes[0]=n;length.setText(Quick.length(a,n));}));s.add(length);
         s.add(a.button(tr("Убрать из плана","Remove from plan"),false,()->{
-            s.dialog.dismiss();state.rows.remove(t);state.off.remove(t);state.edits.originals.remove(t.id);syncDay();draw();
+            s.dialog.dismiss();state.rows.remove(t);state.off.remove(t);state.edits.originals.remove(t.id);if(state.rows.isEmpty())state.replan=state.fromCard=false;syncDay();draw();
         }));
         s.done(a.tr("Применить"),()->{
             String name=title.getText().toString().trim();if(name.isEmpty()){title.setError(a.tr("Введите название"));return;}
@@ -561,6 +563,7 @@ final class Composer {
             if(new AssistantMemory(a).handle(this,q,raw))return;
             String instruction=raw;
             if(state.rows.isEmpty()){
+                if(DayPlanner.replan(raw)){DayPlanner.offer(this,q,raw);return;}
                 EditIntent intent=state.intent;
                 intent.resolve(raw,a.tasks,day(),LocalDate.now(),a.english);
                 if(!intent.question.isEmpty()){
@@ -613,6 +616,9 @@ final class Composer {
             a.tasks.clear();a.tasks.addAll(merged);dialog.dismiss();a.day=LocalDate.parse(chosen.get(0).date);state.clear();a.tab=a.day.equals(LocalDate.now())?0:1;a.filter="";
             Alerts.schedule(a,a.tasks);AgendaWidget.refresh(a,a.tasks);a.render(0,false);
         };
+        if(state.replan&&chosen.stream().anyMatch(t->busy(t)!=null)){
+            a.toast(tr("Устраните пересечения в черновике или снимите отметки","Resolve overlapping tasks or uncheck them"));return;
+        }
         if(chosen.stream().anyMatch(t->busy(t)!=null))a.ask(editing?tr("Сохранить всё равно?","Save anyway?"):tr("Добавить всё равно?","Add anyway?"),tr("Есть совпадающие дела или пересечения по времени.","Some tasks overlap or already exist."),commit);
         else commit.run();
     }
