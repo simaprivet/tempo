@@ -121,7 +121,7 @@ public class Main extends Activity {
     final Runnable tick=new Runnable(){public void run(){
         if(timer!=null&&active!=null)timer.setText(timerText());
         long minute=System.currentTimeMillis()/60000;
-        if(!moving&&!swiping&&!settling&&minute!=lastMinute){
+        if(tracker==null&&!moving&&!swiping&&!settling&&minute!=lastMinute){
             lastMinute=minute;
             if(!LocalDate.now().toString().equals(today)||tab==0||tab==1)render(0,true);
         }
@@ -245,6 +245,7 @@ public class Main extends Activity {
     public boolean dispatchTouchEvent(MotionEvent e){
         int action=e.getActionMasked();
         float x=e.getX(),y=e.getY();
+        if(dayDrag!=null&&dayDrag.dropping)return true;
         if(action==MotionEvent.ACTION_DOWN){
             if(swiping)settle(false,Math.abs(scroll.getTranslationX())/Math.max(1,viewport.getWidth()),0);
             boolean onNav=y>=viewport.getBottom();
@@ -302,7 +303,7 @@ public class Main extends Activity {
             (light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));
     }
     void render(int direction,boolean keep){
-        if(settling||swiping)return;
+        if(settling||swiping||moving)return;
         if(tab==1)calendarDay=day;
         int offset=keep&&scroll!=null?scroll.getScrollY():0;
         palette();today=LocalDate.now().toString();active=null;timer=null;
@@ -367,6 +368,11 @@ public class Main extends Activity {
     }
     List<Task> visible(){return tasks.stream().filter(t->!t.trash&&t.belongs(filter)).sorted(Task.ORDER).collect(Collectors.toList());}
     boolean moving;
+    DayDrag dayDrag;
+    protected void onPause(){
+        if(dayDrag!=null){if(dayDrag.dropping)dayDrag.finish();else dayDrag.cancel();}
+        super.onPause();
+    }
 
     void agenda(){
         List<Task> list=visible(),current=list.stream().filter(t->t.date.equals(today)&&!t.status.equals(status[4])).collect(Collectors.toList());
@@ -402,8 +408,8 @@ public class Main extends Activity {
             l.addView(text(tr("Добавьте дело на точное время или оставьте его без времени."),15,mut,false));space(l,18);
             l.addView(button(tr("＋   Добавить дело"),true,()->edit(null)));space(l,5);
         }
-        section(tr("Расписание"),current.stream().filter(t->!t.time.isEmpty()).collect(Collectors.toList()),false);
-        section(tr("Без времени"),current.stream().filter(t->t.time.isEmpty()).collect(Collectors.toList()),true);
+        section(tr("Расписание"),current.stream().filter(t->!t.time.isEmpty()).collect(Collectors.toList()),false,true);
+        section(tr("Без времени"),current.stream().filter(t->t.time.isEmpty()).collect(Collectors.toList()),true,true);
         List<Task> late=list.stream().filter(t->t.open()&&!t.date.isEmpty()&&(t.date.compareTo(today)<0||(t.strict&&t.date.equals(today)&&!t.time.isEmpty()&&t.at()+60000L*t.minutes<System.currentTimeMillis()))).collect(Collectors.toList());
         section(tr("Просроченные"),late,false);
         section(tr("Завтра"),list.stream().filter(t->t.open()&&t.date.equals(day.plusDays(1).toString())).collect(Collectors.toList()),false);
@@ -412,7 +418,8 @@ public class Main extends Activity {
         }
     }
     void shift(List<Task> selected){Sheet.move(this,selected,null);}
-    void section(String title,List<Task> entries,boolean manual){
+    void section(String title,List<Task> entries,boolean manual){section(title,entries,manual,false);}
+    void section(String title,List<Task> entries,boolean manual,boolean sortable){
         if(entries.isEmpty())return;
         if(!title.isEmpty()){TextView h=text(title,17,title.equals(tr("Просроченные"))?clay:ink,true);pad(h,6,9);page.addView(h);}
         LinearLayout l=panel(page);
@@ -420,26 +427,12 @@ public class Main extends Activity {
             if(l.getChildCount()>0)line(l);
             taskRow(l,t,false,manual&&entries.size()>1);
         }
+        if(sortable&&entries.size()>1)new DayDrag(this,l,entries);
     }
     void taskRow(LinearLayout parent,Task t,boolean big,boolean manual){
         LinearLayout r=box(true),title=box(false);r.setMinimumHeight(dp(70));pad(title,1,10);
         if(manual){
             TextView grip=text("⠿",21,mut,false);grip.setGravity(Gravity.CENTER_VERTICAL);r.addView(grip,dp(34),dp(56));
-            grip.setOnTouchListener((v,e)->{
-                if(e.getActionMasked()==0){moving=true;v.getParent().requestDisallowInterceptTouchEvent(true);r.setElevation(dp(6));r.setBackground(bg(base,14));}
-                if(e.getActionMasked()==2)r.setTranslationY(r.getTranslationY()+e.getY()-v.getHeight()/2f);
-                if(e.getActionMasked()==1||e.getActionMasked()==3){
-                    moving=false;float center=r.getY()+r.getHeight()/2f;
-                    if(e.getActionMasked()==1)for(int j=0;j<parent.getChildCount();j++){
-                        View other=parent.getChildAt(j);
-                        if(other.getTag() instanceof Task&&center>=other.getTop()&&center<=other.getBottom()){
-                            int to=tasks.indexOf(other.getTag());tasks.remove(t);tasks.add(to,t);break;
-                        }
-                    }
-                    if(e.getActionMasked()==MotionEvent.ACTION_UP)loop.post(this::changed);
-                    else {r.setTranslationY(0);r.setElevation(0);r.setBackground(null);}
-                }return true;
-            });
         }
         if(!big&&!t.time.isEmpty()){
             TextView clock=text(t.time,14,mut,true);r.addView(clock,dp(54),WRAP_CONTENT);
