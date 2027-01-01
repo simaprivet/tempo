@@ -149,6 +149,8 @@ public class Main extends Activity {
     }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==ChatPicker.REQUEST&&result==RESULT_OK&&data!=null&&data.getData()!=null&&draft.visible!=null)
+            draft.visible.picker.load(data.getData(),null);
         if((request==Backup.CREATE||request==Backup.OPEN)&&result==RESULT_OK&&data!=null&&data.getData()!=null)
             new Backup(this).process(request,data.getData());
         if(request==43&&result==RESULT_OK&&data!=null&&data.getData()!=null)Profile.load(this,data.getData());
