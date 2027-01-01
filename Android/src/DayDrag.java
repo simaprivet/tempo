@@ -50,7 +50,7 @@ final class DayDrag implements View.OnTouchListener {
             from=to=rows.indexOf(held);
             startX=event.getRawX();startY=y=event.getRawY();
             armed=true;blocked=false;
-            a.loop.postDelayed(pickup,2000);
+            a.loop.postDelayed(pickup,ViewConfiguration.getLongPressTimeout());
             return true;
         }
         if(dropping)return true;

@@ -1,9 +1,9 @@
 {
-  "version": "0.7.7",
+  "version": "0.7.8",
   "stableVersion": "0.7.0",
-  "code": 707,
-  "size": 160349,
-  "sha256": "c99beef3d1648857f3925e043fed17b81ff9dcf6ed55350a0da6b575e3100311",
-  "notes": "В «Сегодня» удерживайте дело 2 секунды и перетащите. Время пересчитывается с сохранением длительности и перерывов. Таймер доступен в карточке дела.",
-  "notes_en": "Hold a task for 2 seconds in Today and drag it. Start times adjust while durations and breaks stay intact. The timer is available in task details."
+  "code": 708,
+  "size": 164443,
+  "sha256": "85f5a110536b04194fdc45590455c7e7e110e09f023c1809d40e10653102be8c",
+  "notes": "Перетаскивание использует системную задержку Android. Напишите помощнику, какое дело изменить. Проверьте прежние и новые значения перед сохранением.",
+  "notes_en": "Dragging now uses the Android long press delay. Ask your assistant to change a saved task and review the proposed edits before saving."
 }

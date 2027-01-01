@@ -24,13 +24,16 @@ final class Composer {
         final List<Entry> turns=new ArrayList<>();
         final List<String> neural=new ArrayList<>(),proxy=new ArrayList<>();
         final List<Task> rows=new ArrayList<>();
+        final EditIntent intent=new EditIntent();
+        final ScheduleEdit edits=new ScheduleEdit();
+        boolean editing(){return !edits.originals.isEmpty();}
         final Set<Task> off=new HashSet<>();
         Composer visible;
         Qwen pending;
         Qwen.Answer deferred;
         List<String> context(boolean paid){return paid?proxy:neural;}
-        void clearHistory(){turns.clear();neural.clear();proxy.clear();}
-        void clear(){day=null;input="";rows.clear();off.clear();}
+        void clearHistory(){intent.clear();turns.clear();neural.clear();proxy.clear();}
+        void clear(){intent.clear();edits.originals.clear();day=null;input="";rows.clear();off.clear();}
         void complete(Qwen sender,String raw,Qwen.Answer answer,String error){
             if(sender!=pending)return;
             pending=null;
@@ -213,6 +216,14 @@ final class Composer {
             else change.run();
         });
     }
+    List<Task> unchanged(){
+        if(!state.editing())return a.tasks;
+        Set<String> editing=new HashSet<>();
+        for(Task t:state.rows)if(!state.off.contains(t))editing.add(t.id);
+        List<Task> saved=new ArrayList<>();
+        for(Task t:a.tasks)if(!editing.contains(t.id))saved.add(t);
+        return saved;
+    }
     void draw(){
         body.removeAllViews();summary.removeAllViews();ready();
         dayChip.setText(date());dayChip.setEnabled(state.pending==null);
@@ -235,15 +246,16 @@ final class Composer {
             body.addView(line,lp);a.space(body,10);
         }
         message.setHint(ai?(q.proxy?tr("Сообщение","Message"):tr("Написать Qwen","Message Qwen")):empty?tr("Список дел","Task list"):tr("Добавить ещё","Add more"));
+        if(state.editing())message.setHint(tr("Что изменить?","What should change?"));
         if(empty&&(ai||!state.turns.isEmpty())){
             if(state.turns.isEmpty()){
                 a.space(body,40);body.addView(a.text(tr("Что запланируем?","What’s the plan?"),19,a.ink,true));a.space(body,10);
-                body.addView(a.text(tr("Опишите дела на день или неделю. Tempo проверит пересечения перед добавлением.","Describe a day or week. Tempo will check for overlaps."),15,a.mut,false));
+                body.addView(a.text(tr("Опишите планы или попросите изменить дело, например «Перенеси чтение на завтра в 18:00».","Describe your plans or ask to change a task, e.g. “Move reading to tomorrow at 18:00”."),15,a.mut,false));
                 a.space(body,16);
             }else{
                 summary.addView(new Space(a),new LinearLayout.LayoutParams(0,0,1));
                 TextView clear=a.button(tr("Очистить","Clear"),false,()->a.ask(tr("Очистить диалог?","Clear conversation?"),tr("Реплики удалятся с устройства.","Messages will be removed from this device."),()->{state.clearHistory();draw();}));
-                clear.setBackground(null);summary.addView(clear);
+                clear.setBackground(null);a.pad(clear,4,0);summary.addView(clear);
             }
         }else if(empty){
             a.space(body,40);
@@ -262,7 +274,7 @@ final class Composer {
         }else{
             int minutes=0,n=0;
             for(Task t:state.rows)if(!state.off.contains(t)){minutes+=t.minutes;n++;}
-            body.addView(a.text(tr("Черновик","Draft")+"  ·  "+n+tr(" из "," of ")+state.rows.size()+"  ·  "+Quick.length(a,minutes),14,a.mut,false));
+            body.addView(a.text((state.editing()?tr("Изменения","Changes"):tr("Черновик","Draft"))+"  ·  "+n+tr(" из "," of ")+state.rows.size()+"  ·  "+Quick.length(a,minutes),14,a.mut,false));
             a.space(body,18);
             Task prev=null;
             String group="";
@@ -292,7 +304,9 @@ final class Composer {
                 state.clear();expanded=true;message.setText("");draw();reveal(false);
             }));
             clear.setBackground(null);a.pad(clear,5,0);clear.setTextSize(14);clear.setTextColor(a.clay);summary.addView(clear);
-            apply.setText(tr("Добавить","Add")+"  ·  "+n);apply.setEnabled(n>0);apply.setAlpha(n>0?1:.45f);
+            int changed=state.editing()?(int)state.rows.stream().filter(t->!state.off.contains(t)&&state.edits.changed(t)).count():n;
+            apply.setText((state.editing()?tr("Сохранить изменения","Save changes"):tr("Добавить","Add"))+"  ·  "+changed);
+            apply.setEnabled(changed>0);apply.setAlpha(changed>0?1:.45f);
         }
     }
     void row(Task t){
@@ -346,12 +360,18 @@ final class Composer {
         LinearLayout info=a.box(false);a.pad(info,0,12);a.fill(card,info);
         info.addView(a.text(t.title,15,a.ink,true));a.space(info,4);
         info.addView(a.text(Quick.length(a,t.minutes),13,a.mut,false));
+        if(state.edits.changed(t)){
+            Task old=state.edits.originals.get(t.id);
+            String before=(old.title.equals(t.title)?"":old.title+" · ")+a.fmt(LocalDate.parse(old.date),"d MMM yyyy")+"  "+
+                (old.time.isEmpty()?a.tr("Без времени"):old.time)+" · "+Quick.length(a,old.minutes);
+            a.space(info,5);info.addView(a.text(tr("Было · ","Before · ")+before,13,a.mut,false));
+        }
         a.hit(info,()->edit(t));
         Task conflict=selected?busy(t):null;
         if(conflict!=null){
             a.space(info,4);info.addView(a.text(tr("Совпадение · ","Overlap · ")+conflict.title,13,a.clay,false));
             if(!t.time.isEmpty()&&!PlanTemplate.duplicate(t,conflict)){
-                String slot=alternative(t,a.tasks,state.rows,state.off,System.currentTimeMillis());
+                String slot=alternative(t,unchanged(),state.rows,state.off,System.currentTimeMillis());
                 if(!slot.isEmpty()){
                     a.space(info,6);
                     TextView suggest=a.button(tr("На ","Move to ")+slot,false,()->{t.time=slot;sort();draw();});
@@ -394,7 +414,7 @@ final class Composer {
         TextView length=a.button(Quick.length(a,t.minutes),false,()->{});
         a.hit(length,()->Quick.duration(a,minutes[0],n->{minutes[0]=n;length.setText(Quick.length(a,n));}));s.add(length);
         s.add(a.button(tr("Убрать из плана","Remove from plan"),false,()->{
-            s.dialog.dismiss();state.rows.remove(t);state.off.remove(t);syncDay();draw();
+            s.dialog.dismiss();state.rows.remove(t);state.off.remove(t);state.edits.originals.remove(t.id);syncDay();draw();
         }));
         s.done(a.tr("Применить"),()->{
             String name=title.getText().toString().trim();if(name.isEmpty()){title.setError(a.tr("Введите название"));return;}
@@ -402,7 +422,7 @@ final class Composer {
         });s.show();
     }
     Task busy(Task t){
-        for(Task x:a.tasks)if(PlanTemplate.duplicate(t,x)||PlanTemplate.conflict(t,x))return x;
+        for(Task x:unchanged())if(PlanTemplate.duplicate(t,x)||PlanTemplate.conflict(t,x))return x;
         for(Task x:state.rows)if(t!=x&&!state.off.contains(x)&&(PlanTemplate.duplicate(t,x)||PlanTemplate.conflict(t,x)))return x;
         return null;
     }
@@ -470,6 +490,12 @@ final class Composer {
         if(answer!=null&&!answer.items.isEmpty())receive(answer);
     }
     void receive(Qwen.Answer answer){
+        if(state.editing()){
+            for(Task next:answer.items)for(Task row:state.rows)if(row.id.equals(next.id)){
+                row.title=next.title;row.date=next.date;row.time=next.time;row.minutes=next.minutes;break;
+            }
+            sort();expanded=false;draw();scroller.scrollTo(0,0);return;
+        }
         Runnable accept=()->{
             if(!dialog.isShowing())return;
             if(!answer.items.isEmpty()){
@@ -507,9 +533,23 @@ final class Composer {
         String raw=state.input.trim();if(raw.isEmpty())return;
         Qwen q=new Qwen(a);if(q.enabled()){
             keyboard(false);
-            q.send(this,raw);
+            String instruction=raw;
+            if(state.rows.isEmpty()){
+                EditIntent intent=state.intent;
+                intent.resolve(raw,a.tasks,day(),LocalDate.now(),a.english);
+                if(!intent.question.isEmpty()){
+                    state.turns.add(new Entry(raw,true));state.turns.add(new Entry(intent.question,false));
+                    message.setText("");expanded=true;draw();reveal(true);return;
+                }
+                instruction=intent.instruction;
+                for(Task t:intent.targets)state.rows.add(state.edits.select(t));
+                if(state.editing())sort();
+                intent.clear();
+            }
+            q.send(this,raw,instruction);
             return;
         }
+        if(state.editing()){a.toast(tr("Выберите помощника для правок","Select an assistant to edit"));return;}
         ArrayList<Task> items=new ArrayList<>();
         LocalDate date=day();
         try{
@@ -531,15 +571,23 @@ final class Composer {
     void save(){
         List<Task> chosen=new ArrayList<>();
         for(Task t:state.rows)if(!state.off.contains(t))chosen.add(t);
+        boolean editing=state.editing();
+        if(editing)chosen.removeIf(t->!state.edits.changed(t));
         if(chosen.isEmpty())return;
         Runnable commit=()->{
             if(!dialog.isShowing()||state.rows.isEmpty()||!state.input.trim().isEmpty())return;
-            List<Task> merged=new ArrayList<>(a.tasks);merged.addAll(chosen);
+            List<Task> merged;
+            if(editing){
+                try{merged=state.edits.merge(a.tasks,chosen);}
+                catch(IllegalStateException|IllegalArgumentException stale){
+                    a.toast(tr("Расписание изменилось. Очистите черновик и выберите дела заново.","Schedule changed. Clear the draft and select tasks again."));return;
+                }
+            }else{merged=new ArrayList<>(a.tasks);merged.addAll(chosen);}
             try{a.db.save(merged);}catch(RuntimeException failure){a.toast(tr("Не удалось сохранить","Could not save"));return;}
-            a.tasks.addAll(chosen);dialog.dismiss();a.day=LocalDate.parse(chosen.get(0).date);state.clear();a.tab=a.day.equals(LocalDate.now())?0:1;a.filter="";
+            a.tasks.clear();a.tasks.addAll(merged);dialog.dismiss();a.day=LocalDate.parse(chosen.get(0).date);state.clear();a.tab=a.day.equals(LocalDate.now())?0:1;a.filter="";
             Alerts.schedule(a,a.tasks);AgendaWidget.refresh(a,a.tasks);a.render(0,false);
         };
-        if(chosen.stream().anyMatch(t->busy(t)!=null))a.ask(tr("Добавить всё равно?","Add anyway?"),tr("Есть совпадающие дела или пересечения по времени.","Some tasks overlap or already exist."),commit);
+        if(chosen.stream().anyMatch(t->busy(t)!=null))a.ask(editing?tr("Сохранить всё равно?","Save anyway?"):tr("Добавить всё равно?","Add anyway?"),tr("Есть совпадающие дела или пересечения по времени.","Some tasks overlap or already exist."),commit);
         else commit.run();
     }
 }
