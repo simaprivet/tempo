@@ -30,18 +30,22 @@ final class Composer {
         final Set<Task> off=new HashSet<>();
         Composer visible;
         Qwen pending;
+        String pendingText;
+        ChatFile file;
+        boolean loading;
         Qwen.Answer deferred;
         List<String> context(boolean paid){return paid?proxy:neural;}
-        void clearHistory(){intent.clear();turns.clear();neural.clear();proxy.clear();}
-        void clear(){intent.clear();edits.originals.clear();day=null;input="";rows.clear();off.clear();}
+        void clearHistory(){file=null;intent.clear();turns.clear();neural.clear();proxy.clear();}
+        void clear(){file=null;intent.clear();edits.originals.clear();day=null;input="";rows.clear();off.clear();}
         void complete(Qwen sender,String raw,Qwen.Answer answer,String error){
             if(sender!=pending)return;
-            pending=null;
+            pending=null;pendingText=null;
             if(answer==null){
                 input=raw;
                 turns.add(new Entry(error,false));
             }else{
                 String reply=answer.reply;
+                if(!answer.items.isEmpty()||!reply.contains("?"))file=null;
                 turns.add(new Entry(reply,false));
                 if(sender.connected()&&sender.generation==sender.prefs.getInt("generation",0)){
                     List<String> recent=context(sender.proxy);
@@ -62,6 +66,7 @@ final class Composer {
     final ScrollView scroller;
     final EditText message;
     final Pager pager;
+    final ChatPicker picker;
     final View marker;
     boolean expanded;
     String tr(String ru,String en){return a.english?en:ru;}
@@ -76,6 +81,7 @@ final class Composer {
         dayChip.setTextSize(14);dayChip.setMinHeight(a.dp(40));dayChip.setBackground(a.bg(a.pane,19));
         a.pad(dayChip,16,6);
         marker=new View(a);marker.setBackground(a.bg(a.accent,18));
+        picker=new ChatPicker(this);
         message=new EditText(a);send=new TextView(a){
             final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
             protected void onDraw(Canvas c){
@@ -171,7 +177,7 @@ final class Composer {
         chat.addView(dayChip,chip);
         chat.addView(scroller,new LinearLayout.LayoutParams(MATCH_PARENT,0,1));
         LinearLayout footer=a.box(false);a.pad(footer,14,9);chat.addView(footer);
-        footer.addView(summary);bar.setBackground(a.bg(a.pane,23));a.pad(bar,5,4);
+        footer.addView(summary);footer.addView(picker.chip);bar.addView(picker.clip,a.dp(38),a.dp(42));bar.setBackground(a.bg(a.pane,23));a.pad(bar,5,4);
         message.setTextSize(15);message.setTextColor(a.ink);message.setHintTextColor(a.mut);message.setBackground(null);
         message.setMaxLines(4);message.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         message.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2500)});a.pad(message,10,8);
@@ -192,9 +198,10 @@ final class Composer {
         root.setTranslationY(a.dp(32));root.setAlpha(.2f);root.animate().alpha(1).translationY(0).setDuration(210).start();
     }
     void ready(){
-        boolean typing=!state.input.trim().isEmpty();
+        picker.refresh();
+        boolean typing=!state.loading&&state.pending==null&&(!state.input.trim().isEmpty()||state.file!=null);
         send.setEnabled(typing);send.setAlpha(typing?1:.45f);
-        apply.setVisibility(typing||state.rows.isEmpty()?View.GONE:View.VISIBLE);
+        apply.setVisibility(typing||state.loading||state.rows.isEmpty()?View.GONE:View.VISIBLE);
     }
     LocalDate day(){return state.day==null?(a.tab==1?a.day:LocalDate.now()):state.day;}
     boolean multi(){return state.rows.size()>1&&!state.rows.get(0).date.equals(state.rows.get(state.rows.size()-1).date);}
@@ -225,8 +232,9 @@ final class Composer {
         return saved;
     }
     void draw(){
-        body.removeAllViews();summary.removeAllViews();ready();
-        dayChip.setText(date());dayChip.setEnabled(state.pending==null);
+        body.removeAllViews();summary.removeAllViews();
+        if(state.file!=null&&!state.file.matches(new Qwen(a))&&state.pending==null)state.file=null;
+        ready();dayChip.setText(date());dayChip.setEnabled(state.pending==null);
         boolean empty=state.rows.isEmpty();
         scroller.setFillViewport(empty&&!state.turns.isEmpty());
         body.setGravity(empty&&!state.turns.isEmpty()?Gravity.BOTTOM:Gravity.TOP);
@@ -234,7 +242,10 @@ final class Composer {
         boolean ai=q.enabled();
         TextView mode=a.text(ai?(q.proxy?"API  ⌄":"Qwen  ⌄"):tr("Локально  ⌄","Local  ⌄"),14,a.accent,true);
         mode.setMinHeight(a.dp(44));mode.setGravity(Gravity.CENTER_VERTICAL);a.pad(mode,7,0);
-        a.hit(mode,()->q.setup(this::draw));summary.addView(mode);
+        a.hit(mode,()->{
+            if(state.loading||state.file!=null){a.toast(tr("Сначала уберите вложение","Remove the attachment first"));return;}
+            q.setup(this::draw);
+        });summary.addView(mode);
         if(expanded||empty)for(int i=0;i<state.turns.size();i++){
             boolean mine=state.turns.get(i).mine;
             TextView line=a.text(state.turns.get(i).text,15,a.ink,false);
@@ -466,7 +477,7 @@ final class Composer {
         });
     }
     void waitFor(Qwen request,String raw){
-        state.pending=request;state.turns.add(new Entry(raw,true));
+        state.pending=request;state.pendingText=raw;state.turns.add(new Entry((state.file==null?"":state.file.name+"\n")+raw,true));
         expanded=true;message.setText("");message.clearFocus();draw();processing();reveal(true);
     }
     void processing(){
@@ -477,7 +488,7 @@ final class Composer {
         a.pad(status,7,0);a.fill(summary,status);
         TextView cancel=a.button(a.tr("Отмена"),false,()->{
             request.cancel();
-            state.complete(request,state.turns.get(state.turns.size()-1).text,null,tr("Остановлено","Stopped"));
+            state.complete(request,state.pendingText,null,tr("Остановлено","Stopped"));
         });
         cancel.setBackground(null);summary.addView(cancel);
     }
@@ -534,9 +545,18 @@ final class Composer {
         state.intent.clear();message.setText("");expanded=true;draw();reveal(true);
     }
     void submit(){
-        if(state.pending!=null)return;
-        String raw=state.input.trim();if(raw.isEmpty())return;
-        Qwen q=new Qwen(a);if(q.enabled()){
+        if(state.pending!=null||state.loading)return;
+        String raw=state.input.trim();
+        Qwen q=new Qwen(a);
+        if(state.file!=null){
+            if(!q.enabled()||state.editing()||!state.file.matches(q)){
+                a.toast(tr("Сервис изменился. Прикрепите файл заново.","Provider changed. Attach the file again."));state.file=null;ready();return;
+            }
+            if(raw.isEmpty())raw=tr("Составь расписание по вложению","Build a schedule from the attachment");
+            keyboard(false);q.send(this,raw,raw);return;
+        }
+        if(raw.isEmpty())return;
+        if(q.enabled()){
             keyboard(false);
             if(new AssistantMemory(a).handle(this,q,raw))return;
             String instruction=raw;

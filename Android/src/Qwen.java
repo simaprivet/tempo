@@ -160,8 +160,8 @@ final class Qwen {
     void configure(Runnable done){
         Sheet s=new Sheet(a,service());
         s.dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        s.explain(tr("При отправке сервис получит сообщение, до четырёх последних реплик с этим сервисом, дату и выбранные строки черновика. При правке передаются название, дата, время и длительность найденных дел. Заметки и файлы остаются на устройстве.",
-            "Sending shares your message, up to four recent turns with this provider, the date and selected draft entries. Edits include matched titles, dates, times and durations. Notes and files stay on this device."));
+        s.explain(tr("При отправке сервис получит сообщение, до четырёх последних реплик с этим сервисом, дату и выбранные строки черновика. При правке передаются название, дата, время и длительность найденных дел. Содержимое вложения отправляется только по стрелке.",
+            "Sending shares your message, up to four recent turns with this provider, the date and selected draft entries. Edits include matched titles, dates, times and durations. Attachments are shared only when you tap Send."));
         EditText address=Sheet.input(a,"https://…/v1"),id=Sheet.input(a,tr("ID модели","Model ID"));
         if(proxy){
             s.explain(tr("Укажите базовый HTTPS-адрес доверенного API с поддержкой Chat Completions и Bearer.","Use a trusted HTTPS API supporting Chat Completions and Bearer."));
@@ -401,6 +401,7 @@ final class Qwen {
             AssistantMemory.attach(request,new AssistantMemory(a).active(this),history,day);
         }
         catch(JSONException e){a.toast(error(e));return;}
+        ChatFile attachment=owner.state.file;
         Composer.State session=owner.state;
         owner.waitFor(this,text);
         new Thread(()->{
@@ -408,6 +409,7 @@ final class Qwen {
                 String key=read();
                 if(proxy)request.put("model",modelId);
                 else if(!call(key,"limits",null).getJSONObject("decision").getBoolean("can_request"))throw new HttpError(429);
+                if(attachment!=null)attachment.attach(request);
                 JSONObject out=call(key,"chat/completions",request);
                 Answer answer=decode(out,today,day,a.prefs.getInt("defaultMinutes",30),a.english,editing?tasks:null);
                 if(!history.isEmpty()&&AssistantMemory.singleTomorrow(text)&&!answer.items.isEmpty()&&
