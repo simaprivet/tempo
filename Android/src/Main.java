@@ -95,7 +95,16 @@ public class Main extends Activity {
         TextView t=text(s,16,ink,true);pad(t,5,8);l.addView(t);
     }
     void line(LinearLayout l){View v=new View(this);v.setBackgroundColor(light?0x245d4432:0x24f6dcb8);l.addView(v,MATCH_PARENT,dp(1));}
-    void pref(String key,boolean val){prefs.edit().putBoolean(key,val).apply();render(0,true);}
+    void pref(String key,boolean val){prefs.edit().putBoolean(key,val).apply();}
+    void restoreScroll(ScrollView view,int offset){
+        if(offset<=0)return;
+        view.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
+            public boolean onPreDraw(){
+                view.getViewTreeObserver().removeOnPreDrawListener(this);
+                view.scrollTo(0,offset);return true;
+            }
+        });
+    }
     void save(){
         db.save(tasks);Alerts.schedule(this,tasks);AgendaWidget.refresh(this,tasks);
     }
@@ -178,7 +187,7 @@ public class Main extends Activity {
         tab=original;day=originalDay;filter=originalFilter;page=oldPage;scroll=outgoing;
         viewport.addView(incoming,MATCH_PARENT,MATCH_PARENT);
         ScrollView next=incoming;
-        next.post(()->next.scrollTo(0,offsets[n]));
+        restoreScroll(next,offsets[n]);
         place(0);
     }
     void place(float fraction){
@@ -334,7 +343,7 @@ public class Main extends Activity {
         }
         LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(width-dp(22),WRAP_CONTENT);np.setMargins(0,dp(4),0,dp(10));body.addView(nav,np);
         refreshNav();setContentView(root);root.requestApplyInsets();
-        ScrollView view=scroll;view.post(()->view.scrollTo(0,offset));
+        restoreScroll(scroll,offset);
     }
     void gap(LinearLayout l,int n){l.addView(new Space(this),dp(n),1);}
     static void monthBar(Main a,LinearLayout bar,String title,Runnable prev,Runnable center,Runnable next){
@@ -452,6 +461,16 @@ public class Main extends Activity {
             save();check.animate().scaleX(1.25f).scaleY(1.25f).setDuration(100).withEndAction(()->render(0,true)).start();
         });
         r.setTag(t);parent.addView(r);
+    }
+    void preferenceStrip(LinearLayout host,String[] labels,int selected,java.util.function.IntConsumer click){
+        LinearLayout box=box(false);host.addView(box);
+        bindStrip(box,labels,selected,click);
+    }
+    void bindStrip(LinearLayout box,String[] labels,int selected,java.util.function.IntConsumer click){
+        box.removeAllViews();
+        strip(box,labels,selected,n->{
+            if(n!=selected){click.accept(n);bindStrip(box,labels,n,click);}
+        });
     }
     void strip(LinearLayout host,String[] labels,int selected,java.util.function.IntConsumer click){
         HorizontalScrollView h=new HorizontalScrollView(this){
@@ -582,13 +601,18 @@ public class Main extends Activity {
     }
     Switch switchControl(LinearLayout l,String label,boolean checked){
         Switch sw=new Switch(this);sw.setText(label);sw.setTextColor(ink);sw.setTextSize(15);sw.setChecked(checked);
+        sw.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN)scrolling=true;return false;});
         sw.setThumbTintList(android.content.res.ColorStateList.valueOf(accent));
         sw.setTrackTintList(android.content.res.ColorStateList.valueOf(sw.isChecked()?0x995d8050:0x557f786b));sw.setMinimumHeight(dp(52));l.addView(sw);
         return sw;
     }
     void toggle(LinearLayout l,String label,String key,boolean fallback){
         Switch sw=switchControl(l,label,prefs.getBoolean(key,fallback));
-        sw.setOnCheckedChangeListener((b,v)->{pref(key,v);Alerts.schedule(this,tasks);});
+        sw.setOnCheckedChangeListener((b,v)->{
+            pref(key,v);
+            sw.setTrackTintList(android.content.res.ColorStateList.valueOf(v?0x995d8050:0x557f786b));
+            if(key.equals("alerts")||key.equals("twice"))Alerts.schedule(this,tasks);
+        });
     }
     void profile(){
         Sheet sheet=new Sheet(this,tr("Профиль"));
@@ -667,13 +691,14 @@ public class Main extends Activity {
             render(0,true);
         })));
         Quick.settings(this,page);
+        new Qwen(this).settings(page);
         l=panel(page);caption(l,english?"Open with +":"При нажатии «＋»");
-        strip(l,english?new String[]{"Chat","Task"}:new String[]{"Чат","Дело"},prefs.getBoolean("manualFirst",false)?1:0,n->pref("manualFirst",n==1));
+        preferenceStrip(l,english?new String[]{"Chat","Task"}:new String[]{"Чат","Дело"},prefs.getBoolean("manualFirst",false)?1:0,n->pref("manualFirst",n==1));
         l=panel(page);caption(l,tr("Оформление"));
         new Appearance(l);
         l=panel(page);caption(l,tr("Напоминания"));toggle(l,tr("До начала дела"),"alerts",true);
         int[] values={5,10,15,30,60};int idx=0;for(int i=0;i<5;i++)if(values[i]==prefs.getInt("lead",10))idx=i;
-        strip(l,new String[]{tr("5 мин"),tr("10 мин"),tr("15 мин"),tr("30 мин"),tr("1 ч")},idx,n->{prefs.edit().putInt("lead",values[n]).apply();Alerts.schedule(this,tasks);render(0,true);});
+        preferenceStrip(l,new String[]{tr("5 мин"),tr("10 мин"),tr("15 мин"),tr("30 мин"),tr("1 ч")},idx,n->{prefs.edit().putInt("lead",values[n]).apply();Alerts.schedule(this,tasks);});
         toggle(l,tr("Повторить в момент начала"),"twice",false);
         if(!getSystemService(NotificationManager.class).areNotificationsEnabled())
             l.addView(button(tr("Настроить уведомления"),false,()->startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()))));
@@ -685,10 +710,8 @@ public class Main extends Activity {
         }
         l=panel(page);caption(l,tr("Таймер"));
         toggle(l,tr("Интервалы Pomodoro"),"pomo",false);
-        if(prefs.getBoolean("pomo",false)){
-            labelInterval(l,tr("Фокус"),"focus",new int[]{15,25,40,50},25);
-            labelInterval(l,tr("Отдых"),"rest",new int[]{5,10,15},5);
-        }
+        labelInterval(l,tr("Фокус"),"focus",new int[]{15,25,40,50},25);
+        labelInterval(l,tr("Отдых"),"rest",new int[]{5,10,15},5);
         new Backup(this).settings(panel(page));
         caption(page,tr("Данные хранятся на этом устройстве"));
         l=panel(page);caption(l,tr("Обновления"));update.attach(l);
@@ -701,7 +724,7 @@ public class Main extends Activity {
             labels[i]=values[i]+tr(" мин");
             if(prefs.getInt(key,defaultValue)==values[i])chosen=i;
         }
-        strip(l,labels,chosen,i->{prefs.edit().putInt(key,values[i]).apply();render(0,true);});
+        preferenceStrip(l,labels,chosen,i->prefs.edit().putInt(key,values[i]).apply());
     }
     String timerText(){
         if(!prefs.getBoolean("pomo",false))return tr("Прошло   ")+duration(active.elapsed());

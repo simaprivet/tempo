@@ -1,9 +1,9 @@
 {
-  "version": "0.7.1",
+  "version": "0.7.2",
   "stableVersion": "0.7.0",
-  "code": 701,
-  "size": 135771,
-  "sha256": "e5a9c0cb96f88cef3949b8aa475d8a3ccb85036a69966b09e60da55ffd9542a1",
-  "notes": "Новый экран «＋» со вкладками «Чат» и «Дело». Вставьте список по одному делу в строке, проверьте время и выберите, что добавить. Пока ввод локальный, без ИИ.",
-  "notes_en": "Swipe between Chat and Task in the new + screen. Enter one task per line, edit times and select what to add. Local input only, no AI yet."
+  "code": 702,
+  "size": 148062,
+  "sha256": "a8ea7625de0cd597f4472bcaae4b7baa3f439d93b1ee2620998a5bccd0662853",
+  "notes": "Исправлены переключатели настроек, интервалы Pomodoro и параметры новых дел. Увеличена стрелка в чате. Можно подключить Qwen через NeuralDeep или платный ProxyAPI. По умолчанию ввод локальный.",
+  "notes_en": "Smoother settings, persistent Pomodoro controls, clearer task defaults and a larger send arrow. Optional Qwen via NeuralDeep or paid ProxyAPI. Local input by default."
 }

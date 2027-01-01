@@ -40,16 +40,24 @@ final class Quick {
     static int number(EditText v){return v.length()==0?0:Integer.parseInt(v.getText().toString());}
     static void settings(Main a,LinearLayout host){
         LinearLayout l=a.panel(host);
-        a.caption(l,a.tr("Новое дело"));
-        int mins=a.prefs.getInt("defaultMinutes",30);
-        String p=a.prefs.getString("defaultPriority",priorities[0]);
-        l.addView(a.button(a.tr("Длительность  ·  ")+length(a,mins),false,()->duration(a,mins,n->{
-            a.prefs.edit().putInt("defaultMinutes",n).apply();a.render(0,true);
-        })));
-        a.space(l,8);
-        l.addView(a.button(a.tr("Приоритет  ·  ")+a.tr(p),false,()->Sheet.select(a,a.tr("Приоритет"),a.translated(priorities),
-            java.util.Arrays.asList(priorities).indexOf(p),i->{
-                a.prefs.edit().putString("defaultPriority",priorities[i]).apply();a.render(0,true);
-            })));
+        a.caption(l,a.english?"New task defaults":"Новые дела по умолчанию");
+        l.addView(a.text(a.english?"Used when you leave a new task’s duration or priority unchanged. Existing tasks stay the same.":"Tempo подставит эти значения при создании дела. Уже запланированные дела не изменятся.",14,a.mut,false));
+        a.space(l,12);
+        TextView duration=a.button("",false,()->{}),priority=a.button("",false,()->{});
+        Runnable show=()->{
+            duration.setText(a.tr("Длительность  ·  ")+length(a,a.prefs.getInt("defaultMinutes",30)));
+            priority.setText(a.tr("Приоритет  ·  ")+a.tr(a.prefs.getString("defaultPriority",priorities[0])));
+        };
+        show.run();
+        a.hit(duration,()->duration(a,a.prefs.getInt("defaultMinutes",30),n->{
+            a.prefs.edit().putInt("defaultMinutes",n).apply();show.run();
+            a.toast((a.english?"New tasks · ":"Новые дела · ")+length(a,n));
+        }));
+        a.hit(priority,()->Sheet.select(a,a.tr("Приоритет"),a.translated(priorities),
+            java.util.Arrays.asList(priorities).indexOf(a.prefs.getString("defaultPriority",priorities[0])),i->{
+                a.prefs.edit().putString("defaultPriority",priorities[i]).apply();show.run();
+                a.toast((a.english?"New tasks · ":"Новые дела · ")+a.tr(priorities[i]));
+            }));
+        l.addView(duration);a.space(l,8);l.addView(priority);
     }
 }

@@ -16,10 +16,11 @@ final class Composer {
     static final class State {
         LocalDate day;
         String input="";
+        final List<String> turns=new ArrayList<>();
         final List<String> messages=new ArrayList<>();
         final List<Task> rows=new ArrayList<>();
         final Set<Task> off=new HashSet<>();
-        void clear(){day=null;input="";messages.clear();rows.clear();off.clear();}
+        void clear(){day=null;input="";messages.clear();turns.clear();rows.clear();off.clear();}
     }
     final Main a;
     final Editor editor;
@@ -39,7 +40,16 @@ final class Composer {
         scroller=new ScrollView(a);pager=new Pager();
         first=tab(tr("Чат","Chat"),false);last=tab(tr("Дело","Task"),true);
         marker=new View(a);marker.setBackground(a.bg(a.accent,18));
-        message=new EditText(a);send=a.button("↑",true,this::submit);
+        message=new EditText(a);send=new TextView(a){
+            final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+            protected void onDraw(Canvas c){
+                float x=getWidth()/2f,y=getHeight()/2f,h=a.dp(10),w=a.dp(8);
+                pen.setColor(a.on);pen.setStrokeWidth(a.dp(1)*2.4f);pen.setStrokeCap(Paint.Cap.ROUND);
+                c.drawLine(x,y+h,x,y-h,pen);
+                c.drawLine(x-w,y-h+w,x,y-h,pen);c.drawLine(x+w,y-h+w,x,y-h,pen);
+            }
+        };
+        a.hit(send,this::submit);
         apply=a.button("",true,this::save);
         expanded=state.rows.isEmpty();
     }
@@ -130,8 +140,8 @@ final class Composer {
             public void onTextChanged(CharSequence s,int start,int before,int count){}
             public void afterTextChanged(Editable s){state.input=s.toString();ready();}
         });
-        a.fill(bar,message);send.setTextSize(21);send.setBackground(a.bg(a.accent,22));a.pad(send,0,0);
-        send.setContentDescription(tr("Отправить","Send"));bar.addView(send,a.dp(40),a.dp(40));
+        a.fill(bar,message);send.setBackground(a.bg(a.accent,22));a.pad(send,0,0);
+        send.setContentDescription(tr("Отправить","Send"));bar.addView(send,a.dp(42),a.dp(42));
         footer.addView(bar);a.space(footer,8);footer.addView(apply);
         dialog.setContentView(root);dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         shell.setFocusableInTouchMode(true);shell.requestFocus();draw();dialog.show();
@@ -155,8 +165,34 @@ final class Composer {
     void draw(){
         body.removeAllViews();summary.removeAllViews();ready();
         boolean empty=state.rows.isEmpty();
-        message.setHint(empty?tr("Список дел","Task list"):tr("Добавить ещё","Add more"));
-        if(empty){
+        Qwen q=new Qwen(a);
+        boolean ai=q.enabled();
+        TextView mode=a.text(ai?(q.proxy?"Qwen ₽  ⌄":"Qwen  ⌄"):tr("Локально  ⌄","Local  ⌄"),14,a.accent,true);
+        mode.setMinHeight(a.dp(44));mode.setGravity(Gravity.CENTER_VERTICAL);a.pad(mode,7,0);
+        a.hit(mode,()->q.setup(this::draw));summary.addView(mode);
+        if(expanded||empty)for(int i=0;i<state.turns.size();i++){
+            boolean mine=i%2==0;
+            TextView line=a.text(state.turns.get(i),15,a.ink,false);
+            line.setBackground(a.bg(mine?(a.light?0xffdce0ca:0xff44432f):a.pane,17));
+            a.pad(line,14,10);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT);
+            lp.gravity=mine?Gravity.END:Gravity.START;
+            if(mine)lp.leftMargin=a.dp(28);else lp.rightMargin=a.dp(28);
+            body.addView(line,lp);a.space(body,10);
+        }
+        message.setHint(ai?tr("Написать Qwen","Message Qwen"):empty?tr("Список дел","Task list"):tr("Добавить ещё","Add more"));
+        if(empty&&(ai||!state.turns.isEmpty())){
+            if(state.turns.isEmpty()){
+                a.space(body,40);body.addView(a.text(tr("Что запланируем?","What’s the plan?"),19,a.ink,true));a.space(body,10);
+                body.addView(a.text(tr("Опишите дела на один день. Перед добавлением можно изменить черновик.","Describe a day. You can edit the draft before adding tasks."),15,a.mut,false));
+                a.space(body,16);
+            }else{
+                a.fill(summary,new View(a));
+                TextView clear=a.button(tr("Очистить","Clear"),false,()->a.ask(tr("Очистить диалог?","Clear conversation?"),tr("Реплики удалятся с устройства.","Messages will be removed from this device."),()->{state.turns.clear();draw();}));
+                clear.setBackground(null);summary.addView(clear);
+            }
+            body.addView(a.button(date(),false,this::datePicker));
+        }else if(empty){
             a.space(body,40);
             body.addView(a.text(tr("Что запланируем?","What’s the plan?"),20,a.ink,true));a.space(body,10);
             body.addView(a.text(tr("По одному делу в строке. Время и длительность можно пропустить.","One task per line. Time and duration are optional."),14,a.mut,false));
@@ -170,7 +206,7 @@ final class Composer {
                 if(!state.input.trim().isEmpty()){a.toast(tr("Сначала отправьте или уберите свой текст","Send or clear your text first"));return;}
                 message.setText(example);message.setSelection(message.length());
             }));
-            body.addView(a.text(tr("Локальный ввод · без ИИ","Local input · no AI"),13,a.mut,false));
+
         }else{
             if(expanded)for(String line:state.messages){
                 TextView bubble=a.text(line,15,a.ink,false);bubble.setBackground(a.bg(a.light?0xffdce0ca:0xff44432f,17));
@@ -198,11 +234,11 @@ final class Composer {
                 expanded=!expanded;draw();scroller.scrollTo(0,0);
                 body.setAlpha(.45f);body.setTranslationY(a.dp(expanded?-8:8));body.animate().alpha(1).translationY(0).setDuration(180).start();
             });
-            history.setBackground(null);history.setTextColor(a.ink);a.fill(summary,history);
+            a.pad(history,2,0);history.setTextSize(14);history.setBackground(null);history.setTextColor(a.ink);a.fill(summary,history);
             TextView clear=a.button(tr("Очистить","Clear"),false,()->a.ask(tr("Очистить черновик?","Clear draft?"),tr("Сохранённые дела останутся.","Saved tasks will stay."),()->{
                 state.clear();message.setText("");draw();
             }));
-            clear.setBackground(null);clear.setTextColor(a.clay);summary.addView(clear);
+            clear.setBackground(null);a.pad(clear,5,0);clear.setTextSize(14);clear.setTextColor(a.clay);summary.addView(clear);
             apply.setText(tr("Добавить","Add")+"  ·  "+n);apply.setEnabled(n>0);apply.setAlpha(n>0?1:.45f);
         }
     }
@@ -303,8 +339,36 @@ final class Composer {
         if(title.isEmpty())throw new IllegalArgumentException();
         t.title=title;return t;
     }
+    void receive(String raw,Qwen.Answer answer){
+        Runnable accept=()->{
+            if(!dialog.isShowing())return;
+            state.turns.add(raw);state.turns.add(answer.reply.isEmpty()?tr("Черновик готов","Draft ready"):answer.reply);
+            if(!answer.items.isEmpty()){
+                state.rows.clear();state.off.clear();state.messages.clear();state.day=answer.day;
+                for(Task t:answer.items){
+                    t.priority=a.prefs.getString("defaultPriority",Quick.priorities[0]);
+                    state.rows.add(t);
+                }
+                sort();
+            }
+            expanded=true;message.setText("");message.clearFocus();keyboard(false);draw();
+            View reply=body.getChildAt(state.turns.size()*2-2);
+            if(reply!=null)scroller.post(()->scroller.scrollTo(0,Math.max(0,reply.getTop()-a.dp(8))));
+        };
+        if(!answer.items.isEmpty()&&!state.rows.isEmpty()){
+            StringBuilder preview=new StringBuilder(a.fmt(answer.day,"d MMMM yyyy"));
+            for(Task t:answer.items)preview.append("\n").append(t.time).append("  ").append(t.title).append(" · ").append(Quick.length(a,t.minutes));
+            a.ask(tr("Заменить черновик?","Replace draft?"),preview.toString(),accept);
+        }else accept.run();
+    }
     void submit(){
         String raw=state.input.trim();if(raw.isEmpty())return;
+        Qwen q=new Qwen(a);if(q.enabled()){
+            keyboard(false);
+            if(q.proxy)a.ask(tr("Отправить через ProxyAPI?","Send via ProxyAPI?"),tr("Стоимость запроса спишется с баланса ProxyAPI.","This request will charge your ProxyAPI balance."),()->q.send(this,raw));
+            else q.send(this,raw);
+            return;
+        }
         ArrayList<Task> items=new ArrayList<>();
         LocalDate date=day();
         try{
